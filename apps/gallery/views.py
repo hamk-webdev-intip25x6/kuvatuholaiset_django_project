@@ -12,6 +12,7 @@ from django.core.paginator import Paginator
 from .models import Folder, Photo, Tag
 from .forms import PhotoUploadForm, FolderForm, PhotoUpdateForm
 from .services.image_processor import process_image_file
+from .services.storage_service import validate_user_media_access
 
 
 @login_required
@@ -293,21 +294,25 @@ def photo_download(request, pk):
 @login_required
 def protected_media_serve(request, path):
     """
-    Safely serves user media files ensuring strict ownership isolation.
+    Safely serves user media files ensuring strict ownership isolation:
+    1. Fast O(1) user partition validation.
+    2. Path traversal security checks.
+    3. Database-level ownership verification.
     """
-    full_path = os.path.join(settings.MEDIA_ROOT, path)
-    if not os.path.exists(full_path):
-        raise Http404("Media file not found.")
+    is_allowed, full_path = validate_user_media_access(request.user, path)
+    if not is_allowed:
+        raise Http404("Media file not found or permission denied.")
 
-    # Find the photo that owns this file
-    # Check if this file belongs to the requesting user
+    # Find the photo in database to confirm ownership
+    normalized_path = path.replace('\\', '/')
     photo = Photo.objects.filter(
+        Q(original_file=normalized_path) | Q(preview_image=normalized_path) | Q(thumbnail=normalized_path) |
         Q(original_file=path) | Q(preview_image=path) | Q(thumbnail=path),
         owner=request.user
     ).first()
 
     if not photo and not request.user.is_staff:
         # Deny access to other users' media
-        raise Http404("Permission denied.")
+        raise Http404("Media file not found or permission denied.")
 
     return FileResponse(open(full_path, 'rb'))

@@ -85,7 +85,20 @@ class AuthAndIsolationTests(TestCase):
         self.assertEqual(resp.status_code, 404)
         self.assertTrue(Photo.objects.filter(id=self.photo_a.id).exists())
 
+    def test_user_media_path_partitioned(self):
+        # Verify dynamic UUID user-partitioned path structure
+        self.assertTrue(self.photo_a.original_file.name.startswith(f"users/{self.user_a.id}/originals/"))
+
+    def test_user_a_can_serve_own_media(self):
+        resp = self.client_a.get(f"/media/{self.photo_a.original_file.name}")
+        self.assertEqual(resp.status_code, 200)
+
     def test_user_b_cannot_serve_user_a_media(self):
-        # Test protected media view
+        # Test protected media view blocks other users
         resp = self.client_b.get(f"/media/{self.photo_a.original_file.name}")
+        self.assertEqual(resp.status_code, 404)
+
+    def test_path_traversal_is_blocked(self):
+        # Path traversal with .. should be rejected
+        resp = self.client_a.get("/media/../config/settings/base.py")
         self.assertEqual(resp.status_code, 404)

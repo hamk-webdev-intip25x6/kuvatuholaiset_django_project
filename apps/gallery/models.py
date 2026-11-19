@@ -4,6 +4,11 @@ from django.contrib.auth.models import User
 from django.utils import timezone
 from django.db.models.signals import post_delete
 from django.dispatch import receiver
+from gallery.services.storage_service import (
+    upload_original_to,
+    upload_preview_to,
+    upload_thumbnail_to,
+)
 
 
 class Folder(models.Model):
@@ -40,9 +45,9 @@ class Tag(models.Model):
 class Photo(models.Model):
     owner = models.ForeignKey(User, on_delete=models.CASCADE, related_name='photos')
     folder = models.ForeignKey(Folder, on_delete=models.CASCADE, related_name='photos', null=True, blank=True)
-    original_file = models.FileField(upload_to='originals/%Y/%m/')
-    preview_image = models.ImageField(upload_to='previews/%Y/%m/', null=True, blank=True)
-    thumbnail = models.ImageField(upload_to='thumbnails/%Y/%m/', null=True, blank=True)
+    original_file = models.FileField(upload_to=upload_original_to)
+    preview_image = models.ImageField(upload_to=upload_preview_to, null=True, blank=True)
+    thumbnail = models.ImageField(upload_to=upload_thumbnail_to, null=True, blank=True)
     original_filename = models.CharField(max_length=255)
     file_format = models.CharField(max_length=20)  # JPEG, PNG, RAW, GIF
     file_size = models.BigIntegerField(default=0)  # bytes

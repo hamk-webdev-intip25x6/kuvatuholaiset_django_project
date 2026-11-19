@@ -76,6 +76,15 @@ Build and verify **Sane Gallery**, a responsive, secure Django web application f
 - [x] Perform responsive & input-modality audit across desktop (`1440x900`) and mobile (`390x844`) viewports: verify touch targets (`>= 44px`), non-hover accessibility, contrast in both Dark and Light themes, and zero horizontal overflow.
 - [x] Generate `README.md` with setup instructions, architecture overview, and an ASCII/Mermaid ER diagram of `User`, `Folder`, `Photo`, and `Tag` for the final course report and presentation.
 
+## Phase 7: Scalable Architecture, Split Settings & Dynamic UUID Partitioning
+- [x] Reorganize Django applications into `apps/` package (`apps/accounts/`, `apps/gallery/`) and configure `sys.path` in `base.py`, `manage.py`, `wsgi.py`, and `asgi.py`.
+- [x] Modularize settings into `config/settings/` package (`base.py`, `development.py`, `production.py`) for clean Azure deployment and split dependencies into `requirements/`.
+- [x] Implement `apps/gallery/services/storage_service.py` with dynamic UUID user-partitioned paths (`users/<user_id>/originals/%Y/%m/<uuid><ext>`).
+- [x] Update `Photo` model callables and apply database migrations.
+- [x] Harden `protected_media_serve` with $O(1)$ partition isolation, null-byte rejection, and path traversal guards.
+- [x] Create `HISTORY.md` tracking all agent changes and enforce mandatory updates in `AGENTS.md`.
+- [x] Add unit tests for UUID path structure, user access isolation, and traversal prevention (26/26 tests passing).
+
 ---
 
 ## Decision & Progress Log
@@ -83,4 +92,8 @@ Build and verify **Sane Gallery**, a responsive, secure Django web application f
 - **RAW Support Strategy:** Use `rawpy` to convert camera RAW files into RGB buffers on upload so `Pillow` can produce fast JPEG previews/thumbnails while preserving the original RAW file on disk.
 - **Storage & Cleanup:** Added Django `post_delete` signals for `Photo` model so that deleting photos or folders safely removes original, preview, and thumbnail files from the filesystem.
 - **Ownership Isolation:** Implemented `protected_media_serve` to restrict media file access strictly to photo owners, preventing unauthenticated or cross-tenant URL probing.
-- **Testing:** Implemented 23 comprehensive unit and integration tests covering authentication, multi-tenant isolation, uploads, RAW conversion, image transforms, search, and sorting.
+- **Folder Scalability:** Grouped all domain apps into `apps/` with Python path registration, allowing arbitrary future app additions without cluttering the project root or breaking migration namespaces.
+- **Modular Settings & Azure Hardening:** Split settings into `base.py`, `development.py`, and `production.py` to enable strict Azure security configurations (SSL redirects, HSTS, Secure cookies, PostgreSQL support) without impacting local dev.
+- **User Partitioning & UUID Media Storage:** Moved media storage from flat date directories to `users/<user_id>/<subfolder>/YYYY/MM/<uuid>.<ext>` to guarantee complete user data isolation, prevent collisions, eliminate directory traversal, and allow $O(1)$ fast media access validation.
+- **Agent Auditability:** Created `HISTORY.md` and added a permanent mandate in `AGENTS.md` requiring all AI agents to log directives, actions, and architectural rationale on every change.
+- **Testing:** Expanded test suite to 26 unit and integration tests covering auth, multi-tenant isolation, uploads, RAW conversion, image transforms, search, sorting, UUID user partitioning, and path traversal defenses (100% Pass).

@@ -100,6 +100,9 @@ class UploadAndProcessingTests(TestCase):
 
         photo = Photo.objects.get(owner=self.user, original_filename="car.jpg")
         self.assertEqual(photo.file_format, 'JPEG')
+        self.assertTrue(photo.original_file.name.startswith(f"users/{self.user.id}/originals/"))
+        self.assertTrue(photo.thumbnail.name.startswith(f"users/{self.user.id}/thumbnails/"))
+        self.assertTrue(photo.preview_image.name.startswith(f"users/{self.user.id}/previews/"))
         self.assertTrue(os.path.isfile(photo.original_file.path))
         self.assertTrue(os.path.isfile(photo.thumbnail.path))
 

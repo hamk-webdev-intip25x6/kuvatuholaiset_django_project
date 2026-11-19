@@ -16,18 +16,36 @@
 ## Repository Structure
 ```text
 ├── manage.py
-├── requirements.txt
-├── AGENTS.md
-├── PLAN.md
-├── config/                  # Django project settings, root urls.py, wsgi.py
-├── accounts/                # User registration, login, logout views & templates
-├── gallery/                 # Core models, upload/RAW pipeline, folder/photo/tag views & JSON endpoints
-│   ├── models.py            # Folder, Photo, Tag models
-│   ├── services/
-│   │   └── image_processor.py  # RAW decoding, EXIF parsing, thumbnail & web preview generation
-│   ├── forms.py             # Validated upload, folder, and metadata forms
-│   ├── views.py             # Gallery views & authenticated AJAX/fetch endpoints
-│   └── tests/               # Unit & integration tests (auth, isolation, uploads, sorting/filtering)
+├── requirements.txt         # Points to requirements/development.txt
+├── requirements/
+│   ├── base.txt             # Shared dependencies (Django, Pillow, rawpy, numpy, exifread)
+│   ├── development.txt      # Dev/test dependencies (pytest, pytest-django)
+│   └── production.txt       # Production dependencies (gunicorn, psycopg2, django-storages[azure])
+├── .env.example             # Environment template for local & Azure configuration
+├── AGENTS.md                # Agent instructions, architecture rules & workflow standards
+├── HISTORY.md               # Mandatory AI agent change, intent & rationale history log
+├── PLAN.md                  # Milestone tracker & architectural decision log
+├── README.md                # Project documentation, quickstart & ERD
+├── config/                  # Django project root orchestration
+│   ├── urls.py              # Root URL router
+│   ├── wsgi.py              # WSGI entrypoint with apps/ path injection
+│   ├── asgi.py              # ASGI entrypoint with apps/ path injection
+│   └── settings/            # Modular settings package
+│       ├── __init__.py      # Auto-loads development or production based on environment
+│       ├── base.py          # Shared settings, installed apps, apps/ sys.path injection
+│       ├── development.py   # Local SQLite & debug configuration
+│       └── production.py    # Azure production security, PostgreSQL, SSL, HSTS, secure cookies
+├── apps/                    # Scalable domain application package
+│   ├── __init__.py
+│   ├── accounts/            # User registration, login, logout views & templates
+│   └── gallery/             # Core models, upload/RAW pipeline, folder/photo/tag views & JSON endpoints
+│       ├── models.py        # Folder, Photo, Tag models with UUID user-partitioned upload paths
+│       ├── services/
+│       │   ├── image_processor.py # RAW decoding, EXIF parsing, thumbnail & preview generation
+│       │   └── storage_service.py # UUID path generators & O(1) media security validation
+│       ├── forms.py         # Validated upload, folder, and metadata forms
+│       ├── views.py         # Gallery views, JSON endpoints & protected media serving
+│       └── tests/           # Unit & integration tests (auth, isolation, uploads, sorting/filtering)
 ├── static/
 │   ├── css/
 │   │   ├── tokens.css       # Dark & Light theme CSS variables, typography, spacing
@@ -35,6 +53,8 @@
 │   └── js/
 │       ├── gallery.js       # Sidebar drawer, theme toggle, live filter/sort, upload & tag actions
 │       └── viewer.js        # Lightbox modal: zoom, loupe, rotate CCW/CW, pan, touch & keyboard support
+├── media/                   # User media directory (local development)
+│   └── users/<user_id>/     # Strict per-user partitioning: originals/, previews/, thumbnails/
 └── templates/
     ├── base.html
     ├── accounts/            # login.html, register.html
@@ -86,3 +106,8 @@ Match the clean, high-contrast studio interface shown in the project screenshots
 1. Read `PLAN.md` at the start of every task and execute the next unchecked milestone step-by-step.
 2. Run `python manage.py check` and `python manage.py test` after every backend or model change.
 3. Keep `PLAN.md` checkboxes and the **Decision & Progress Log** up to date as milestones are completed.
+4. **Mandatory History Tracking (`HISTORY.md`):** Every AI agent working on this codebase MUST update `HISTORY.md` upon every change. The log entry must document:
+   - **User Directive & Intent Reflection:** What the user asked and what requirements were established.
+   - **Actions Taken:** Exact details of files created, modified, or moved, along with migrations and tests executed.
+   - **Architectural & Security Rationale:** Why each change was made and how it preserves system security and scalability.
+   Never skip updating `HISTORY.md`. It serves as the permanent audit trail for human maintainers.

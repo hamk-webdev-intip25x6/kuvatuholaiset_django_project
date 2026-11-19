@@ -67,7 +67,15 @@ erDiagram
    - User registration at `/accounts/register/` and login at `/accounts/login/`.
    - POST-only logout with CSRF protection.
    - Strict object-level ownership: users cannot view, edit, download, or query another user's folders, photos, or tags.
-   - Protected media serving: media files are checked against user ownership before streaming.
+   - **Dynamic UUID-Partitioned Media Storage:** Media files are partitioned per user (`media/users/<user_id>/...`) using cryptographically secure random UUID tokens to prevent URL sniffing and filesystem collisions.
+   - **Hardened Protected Media Serving:** Fast $O(1)$ partition isolation, path traversal guards, and database ownership verification before serving media files.
+
+2. **Scalable Folder Structure & Service Architecture:**
+   - Scalable `apps/` directory housing domain modules (`apps/accounts`, `apps/gallery`).
+   - Modular settings (`config/settings/base.py`, `development.py`, `production.py`) for local development and hardened Azure cloud deployment.
+   - Dedicated service layer (`apps/gallery/services/` for `image_processor.py` and `storage_service.py`).
+   - Split dependencies (`requirements/base.txt`, `development.txt`, `production.txt`).
+   - Permanent agent change tracking via `HISTORY.md`.
 
 2. **Image & Camera RAW Pipeline:**
    - Supports **JPEG, PNG, GIF**, and Camera RAW formats: **.CR2, .NEF, .ARW, .DNG, .ORF, .RW2, .RAF**.
@@ -108,27 +116,32 @@ erDiagram
 ### 1. Requirements & Dependencies
 - Python 3.10+
 - Django 5.x
-- Pillow
-- rawpy
-- numpy
+- Pillow, rawpy, numpy, exifread
 
-Install dependencies:
+Install development dependencies:
 ```bash
 pip install -r requirements.txt
 ```
+*(Or install modular requirements directly: `pip install -r requirements/development.txt` or `requirements/production.txt`)*
 
-### 2. Database Migrations
+### 2. Environment Configuration
+Copy the template `.env.example` to `.env` and set your preferred settings:
+```bash
+cp .env.example .env
+```
+
+### 3. Database Migrations
 ```bash
 python manage.py migrate
 ```
 
-### 3. Seed Demo Data (Optional)
-Populate the database with a test user (`demo` / `demo1234`), sample folders (`jpgs`, `NEWCARPIX`), and 23 photos matching the reference screenshots:
+### 4. Seed Demo Data (Optional)
+Populate the database with a test user (`demo` / `demo1234`), sample folders (`jpgs`, `NEWCARPIX`), and photos matching the reference screenshots:
 ```bash
 python manage.py seed_demo
 ```
 
-### 4. Run Development Server
+### 5. Run Development Server
 ```bash
 python manage.py runserver 127.0.0.1:8000
 ```
@@ -137,8 +150,8 @@ Visit `http://127.0.0.1:8000/` in your browser.
 ---
 
 ## Running Automated Tests
-Run the test suite covering authentication, multi-tenant isolation, uploads, RAW conversion, image transforms, search, and sorting:
+Run the test suite covering authentication, multi-tenant isolation, uploads, RAW conversion, image transforms, search, sorting, UUID user partitioning, and path traversal defenses:
 ```bash
 python manage.py test
 ```
-Ran 23 tests: **OK (100% Pass)**.
+Ran 26 tests: **OK (100% Pass)**.
