@@ -1,0 +1,44 @@
+{% extends 'base.html' %}
+{% load static %}
+
+{% block title %}Login — Sane Gallery{% endblock %}
+
+{% block content %}
+<div class="auth-page">
+  <div class="auth-card">
+    <div class="auth-header">
+      <div class="brand-badge">SG</div>
+      <h1 class="auth-title">Sane Gallery</h1>
+      <p class="auth-subtitle">Sign in to your private photo workspace</p>
+    </div>
+
+    {% if form.errors %}
+      <div class="toast toast-error" style="position: static; margin-bottom: 8px;">
+        <span>Invalid username or password. Please try again.</span>
+      </div>
+    {% endif %}
+
+    <form method="post" action="{% url 'login' %}">
+      {% csrf_token %}
+      <div class="form-group" style="margin-bottom: 14px;">
+        <label for="id_username" class="form-label">Username</label>
+        <input type="text" name="username" autofocus autocapitalize="none" autocomplete="username" maxlength="150" required id="id_username" class="form-input" placeholder="Your username">
+      </div>
+
+      <div class="form-group" style="margin-bottom: 20px;">
+        <label for="id_password" class="form-label">Password</label>
+        <input type="password" name="password" autocomplete="current-password" required id="id_password" class="form-input" placeholder="••••••••">
+      </div>
+
+      <button type="submit" class="btn-solid-amber" style="width: 100%; justify-content: center; height: 38px; font-size: 12px;">
+        SIGN IN
+      </button>
+    </form>
+
+    <div class="auth-footer">
+      <span>Don't have an account? </span>
+      <a href="{% url 'register' %}" class="auth-link">Create Account</a>
+    </div>
+  </div>
+</div>
+{% endblock %}

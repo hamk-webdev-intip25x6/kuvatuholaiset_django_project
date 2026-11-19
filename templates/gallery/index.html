@@ -1,0 +1,46 @@
+{% extends 'base.html' %}
+{% load static %}
+
+{% block title %}
+  {% if active_folder %}
+    {{ active_folder.name }} — Sane Gallery
+  {% elif all_media_mode %}
+    All Media — Sane Gallery
+  {% else %}
+    Sane Gallery
+  {% endif %}
+{% endblock %}
+
+{% block content %}
+<div class="app-container">
+  <!-- Top Header Bar -->
+  {% include 'gallery/partials/header.html' %}
+
+  <!-- Main Body (Sidebar + Content) -->
+  <div class="app-body">
+    <!-- Left Sidebar -->
+    {% include 'gallery/partials/sidebar.html' %}
+
+    <!-- Main Content Area -->
+    <main class="main-content">
+      <!-- Toolbar (Breadcrumbs & Sort/Filter Controls) -->
+      {% include 'gallery/partials/toolbar.html' %}
+
+      <!-- Scrollable Gallery Body -->
+      <div class="gallery-scroll-pane">
+        {% if photos %}
+          {% include 'gallery/partials/grid.html' %}
+        {% else %}
+          {% include 'gallery/partials/empty_state.html' %}
+        {% endif %}
+      </div>
+    </main>
+  </div>
+</div>
+
+<!-- Lightbox Modal -->
+{% include 'gallery/partials/lightbox.html' %}
+
+<!-- Folder & Upload Modals -->
+{% include 'gallery/partials/modals.html' %}
+{% endblock %}

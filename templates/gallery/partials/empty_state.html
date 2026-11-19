@@ -1,0 +1,21 @@
+<div class="empty-gallery-state">
+  <div class="empty-icon-card">
+    <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"></path>
+    </svg>
+  </div>
+  
+  {% if active_folder %}
+    <h2 class="empty-title">NO PHOTOS IN THIS FOLDER</h2>
+    <p class="empty-desc">Upload some JPEG, PNG, GIF, or camera RAW images to get started.</p>
+    <button type="button" class="btn-solid-amber" onclick="document.getElementById('upload-modal-btn').click()" style="margin-top: 16px;">
+      UPLOAD PHOTOS
+    </button>
+  {% elif all_media_mode %}
+    <h2 class="empty-title">NO MEDIA FOUND</h2>
+    <p class="empty-desc">Your gallery library is empty. Create a folder and upload photos to inspect your media.</p>
+  {% else %}
+    <h2 class="empty-title">CHOOSE A FOLDER</h2>
+    <p class="empty-desc">Select a folder in the sidebar to inspect its media.</p>
+  {% endif %}
+</div>

@@ -1,0 +1,50 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=5.0">
+  <title>{% block title %}Sane Gallery{% endblock %}</title>
+  <link rel="stylesheet" href="{% static 'css/tokens.css' %}">
+  <link rel="stylesheet" href="{% static 'css/gallery.css' %}">
+  <script>
+    // Inline theme initializer to prevent flash of unstyled theme
+    (function() {
+      var saved = localStorage.getItem('sg_theme') || 'dark';
+      document.documentElement.setAttribute('data-theme', saved);
+    })();
+  </script>
+  {% block extra_head %}{% endblock %}
+</head>
+<body>
+  {% if messages %}
+    <div class="toast-container" id="toast-container">
+      {% for message in messages %}
+        <div class="toast {% if message.tags %}toast-{{ message.tags }}{% endif %}">
+          <span>{{ message }}</span>
+          <button type="button" class="tag-remove-btn" onclick="this.parentElement.remove()">×</button>
+        </div>
+      {% endfor %}
+    </div>
+    <script>
+      setTimeout(function() {
+        var container = document.getElementById('toast-container');
+        if (container) {
+          var toasts = container.querySelectorAll('.toast');
+          toasts.forEach(function(t) {
+            t.style.opacity = '0';
+            t.style.transition = 'opacity 0.4s';
+            setTimeout(function() { t.remove(); }, 400);
+          });
+        }
+      }, 4000);
+    </script>
+  {% endif %}
+
+  {% block content %}{% endblock %}
+
+  <script src="{% static 'js/gallery.js' %}"></script>
+  <script src="{% static 'js/viewer.js' %}"></script>
+  {% block extra_js %}{% endblock %}
+</body>
+</html>

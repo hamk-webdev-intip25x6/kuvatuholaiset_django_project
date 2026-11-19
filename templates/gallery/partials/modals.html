@@ -1,0 +1,72 @@
+<!-- Add Folder Modal -->
+<div class="modal-backdrop" id="add-folder-modal" role="dialog" aria-modal="true" aria-labelledby="add-folder-title">
+  <div class="modal-card">
+    <div class="modal-header">
+      <h3 class="modal-title" id="add-folder-title">CREATE NEW FOLDER</h3>
+      <button type="button" class="modal-close-btn" id="add-folder-close">&times;</button>
+    </div>
+    <form method="post" action="{% url 'gallery:folder_create' %}">
+      {% csrf_token %}
+      <div class="modal-body">
+        <div class="form-group">
+          <label for="folder-name-input" class="form-label">FOLDER NAME</label>
+          <input type="text" name="name" id="folder-name-input" class="form-input" placeholder="e.g. NEWCARPIX, Summer2026, Portraits" required autocomplete="off">
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn-secondary" id="add-folder-cancel">CANCEL</button>
+        <button type="submit" class="btn-solid-amber">CREATE FOLDER</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<!-- Upload Modal -->
+<div class="modal-backdrop" id="upload-modal" role="dialog" aria-modal="true" aria-labelledby="upload-modal-title">
+  <div class="modal-card" style="max-width: 540px;">
+    <div class="modal-header">
+      <h3 class="modal-title" id="upload-modal-title">UPLOAD MEDIA</h3>
+      <button type="button" class="modal-close-btn" id="upload-close">&times;</button>
+    </div>
+    <form method="post" action="{% url 'gallery:photo_upload' %}" enctype="multipart/form-data" id="upload-form">
+      {% csrf_token %}
+      <div class="modal-body">
+        <!-- Target Folder Selection -->
+        <div class="form-group">
+          <label for="upload-target-folder" class="form-label">DESTINATION FOLDER</label>
+          <select name="folder" id="upload-target-folder" class="form-select">
+            {% for f in folders %}
+              <option value="{{ f.id }}" {% if active_folder and active_folder.id == f.id %}selected{% endif %}>
+                {{ f.name }}
+              </option>
+            {% empty %}
+              <option value="">Default Folder (Will be created)</option>
+            {% endfor %}
+          </select>
+        </div>
+
+        <!-- Drag & Drop Zone -->
+        <div class="dropzone-area" id="upload-dropzone">
+          <div class="dropzone-icon">
+            <svg width="36" height="36" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+              <polyline points="17 8 12 3 7 8"></polyline>
+              <line x1="12" y1="3" x2="12" y2="15"></line>
+            </svg>
+          </div>
+          <div class="dropzone-text">Click to browse or drag and drop images here</div>
+          <div class="dropzone-subtext">Supports JPEG, PNG, GIF, and camera RAW (.CR2, .NEF, .ARW, .DNG, .ORF, .RW2, .RAF)</div>
+          <input type="file" name="files" id="upload-file-input" multiple accept=".jpg,.jpeg,.png,.gif,.cr2,.nef,.arw,.dng,.orf,.rw2,.raf" style="display: none;">
+        </div>
+
+        <!-- Selected Files Preview List -->
+        <div id="selected-files-list"></div>
+      </div>
+
+      <div class="modal-footer">
+        <button type="button" class="btn-secondary" id="upload-cancel">CANCEL</button>
+        <button type="submit" class="btn-solid-amber" id="upload-submit-btn">UPLOAD FILES</button>
+      </div>
+    </form>
+  </div>
+</div>

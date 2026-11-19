@@ -1,0 +1,53 @@
+{% extends 'base.html' %}
+{% load static %}
+
+{% block title %}Register — Sane Gallery{% endblock %}
+
+{% block content %}
+<div class="auth-page">
+  <div class="auth-card">
+    <div class="auth-header">
+      <div class="brand-badge">SG</div>
+      <h1 class="auth-title">Create Account</h1>
+      <p class="auth-subtitle">Get started with your studio gallery</p>
+    </div>
+
+    {% if form.errors %}
+      <div class="toast toast-error" style="position: static; margin-bottom: 8px;">
+        <div>
+          {% for field in form %}
+            {% for error in field.errors %}
+              <div>{{ field.label }}: {{ error }}</div>
+            {% endfor %}
+          {% endfor %}
+          {% for error in form.non_field_errors %}
+            <div>{{ error }}</div>
+          {% endfor %}
+        </div>
+      </div>
+    {% endif %}
+
+    <form method="post" action="{% url 'register' %}">
+      {% csrf_token %}
+      {% for field in form %}
+        <div class="form-group" style="margin-bottom: 14px;">
+          <label for="{{ field.id_for_label }}" class="form-label">{{ field.label }}</label>
+          <input type="{{ field.field.widget.input_type }}" name="{{ field.html_name }}" id="{{ field.id_for_label }}" class="form-input" {% if field.field.required %}required{% endif %} placeholder="{{ field.help_text|striptags|truncatechars:40 }}">
+          {% if field.help_text %}
+            <small style="font-size: 10px; color: var(--text-muted); margin-top: 3px;">{{ field.help_text|striptags }}</small>
+          {% endif %}
+        </div>
+      {% endfor %}
+
+      <button type="submit" class="btn-solid-amber" style="width: 100%; justify-content: center; height: 38px; font-size: 12px; margin-top: 10px;">
+        CREATE ACCOUNT
+      </button>
+    </form>
+
+    <div class="auth-footer">
+      <span>Already have an account? </span>
+      <a href="{% url 'login' %}" class="auth-link">Sign In</a>
+    </div>
+  </div>
+</div>
+{% endblock %}
