@@ -57,3 +57,24 @@ This log provides a human-readable, chronological record of all changes, directi
 - **Why user-partitioned paths (`users/<user_id>/...`)?** Storing media under per-user directories makes calculating storage quotas (`du -sh media/users/<id>/`), isolating data exports, performing GDPR deletions, and configuring Azure storage tiering straightforward.
 - **Why $O(1)$ partition checking before DB queries?** In a multi-tenant application, bots or malicious users might attempt to enumerate media URLs. Inspecting `users/<id>/` immediately rejects cross-user requests before hitting the database, eliminating denial-of-service query spikes.
 - **Why split settings?** Mixing production security headers (`SECURE_SSL_REDIRECT`, `SESSION_COOKIE_SECURE`) into local development breaks HTTP workflows on localhost. Splitting `base.py`, `development.py`, and `production.py` ensures local development remains smooth while Azure deployments are locked down by default.
+
+
+---
+
+## [2026-11-19] - GitHub Actions CI Workflow Modernization
+
+### 1. User Directive & Intent Reflection
+- **What the user asked:** The user asked whether they should make changes to their GitHub Actions CI workflow (`.github/workflows/django.yml`), noting that it was failing to execute properly.
+- **Problem diagnosis:** The workflow matrix was testing against Python versions `[3.7, 3.8, 3.9]`. However, this project is built on **Django 5.x**, which strictly requires Python 3.10 or newer. Installing Django 5 and modern `numpy` (`>=1.26`) fails immediately on Python 3.7–3.9. Additionally, `actions/setup-python@v3` was outdated and lacked dependency caching.
+
+### 2. Actions Taken (What Was Done)
+- Modified `.github/workflows/django.yml`:
+  - Updated the test matrix from `[3.7, 3.8, 3.9]` to modern supported versions: `["3.10", "3.11", "3.12"]` (properly string-quoted to prevent YAML floating-point truncation).
+  - Upgraded `actions/setup-python` from `@v3` to `@v5`.
+  - Enabled pip dependency caching via `cache: 'pip'` to accelerate CI pipeline execution.
+  - Injected explicit `SECRET_KEY` and `DJANGO_SETTINGS_MODULE` environment variables into the test execution step to ensure consistent test execution in headless CI runners.
+
+### 3. Rationale & Architecture Decisions (Why It Was Done)
+- **Django 5.x Compatibility:** Django 5.0 completely dropped support for Python 3.7, 3.8, and 3.9. Running CI on unsupported versions guarantees a fatal build failure at the `pip install` stage.
+- **Pip Caching:** Caching wheel downloads significantly shortens GitHub Actions runtimes, particularly for heavy packages with C-extensions like `rawpy`, `Pillow`, and `numpy`.
+- **String Quoting in YAML:** In YAML syntax, unquoted `3.10` is parsed as the floating-point number `3.1`, which causes `actions/setup-python` to attempt to install Python 3.1 from 2009. Quoting as `"3.10"` prevents this parser bug.
