@@ -78,3 +78,61 @@ This log provides a human-readable, chronological record of all changes, directi
 - **Django 5.x Compatibility:** Django 5.0 completely dropped support for Python 3.7, 3.8, and 3.9. Running CI on unsupported versions guarantees a fatal build failure at the `pip install` stage.
 - **Pip Caching:** Caching wheel downloads significantly shortens GitHub Actions runtimes, particularly for heavy packages with C-extensions like `rawpy`, `Pillow`, and `numpy`.
 - **String Quoting in YAML:** In YAML syntax, unquoted `3.10` is parsed as the floating-point number `3.1`, which causes `actions/setup-python` to attempt to install Python 3.1 from 2009. Quoting as `"3.10"` prevents this parser bug.
+
+
+---
+
+## [2026-11-21] - Mobile Burger Menu, Desktop Sidebar Collapse & Tabbed Favourites UI
+
+### 1. User Directive & Intent Reflection
+- **Mobile scaling & header button overflow:**
+  - On mobile phone viewports, the user could not access the logoff button because it overflowed off the right edge of the screen, and the upload button was partially cut off.
+  - Requirement: Implement a clean burger menu when the page is scaled to mobile resolution so that the user retains full access to all features (Upload, Add Folder, Theme Toggle, Logoff, User Info).
+- **Desktop & mobile sidebar toggle:**
+  - The sidebar toggle button only worked on mobile phone scaling.
+  - Requirement: Allow the user to hide and show the left sidebar on desktop on demand as well.
+- **Favourites discoverability, tab controls & quicker favouriting:**
+  - The favourites filter was difficult to find because it was hidden behind a single toggle button labeled "PHOTOS" that changed its text to "FAVOURITES" when clicked.
+  - Requirement: Implement dedicated `ALL` and `FAVOURITES` tabs directly on top of the image thumbnail list, allowing the user to switch between showing all photos or only favourites inside the chosen folder (or All Media), and provide a quicker way to favourite photos.
+
+### 2. Actions Taken (What Was Done)
+1. **Responsive Header & Mobile Burger Navigation Drawer:**
+   - Updated `templates/gallery/partials/header.html`:
+     - Grouped desktop header controls into `.header-desktop-actions` (hidden on `<= 768px`).
+     - Added `#burger-menu-btn` visible only on mobile screens (`<= 768px`).
+     - Implemented slide-out mobile drawer `#mobile-nav-menu` with backdrop `#mobile-menu-backdrop`.
+     - Provided accessible buttons inside the drawer for `UPLOAD` (`#mobile-upload-btn`), `ADD FOLDER` (`#mobile-add-folder-btn`), `SWITCH THEME` (`#mobile-theme-toggle-btn`), and a secure POST `LOGOFF` form (`.mobile-logout-form`).
+2. **Desktop Sidebar Collapse Support:**
+   - Modified `static/css/gallery.css` to add smooth margin-left collapse transitions for `.sidebar`:
+     - `@media (min-width: 769px) { .sidebar.collapsed { margin-left: -240px; } }`
+   - Updated `initSidebar()` in `static/js/gallery.js`:
+     - Clicking `#sidebar-toggle-btn` on screens `> 768px` toggles `.collapsed` on `.sidebar`, smoothly hiding or revealing it on demand and saving the preference in `localStorage.setItem('sg_sidebar_collapsed')`.
+     - Clicking `#sidebar-toggle-btn` on screens `<= 768px` toggles the mobile drawer `.open` and backdrop.
+     - Automatically closes the mobile drawer when folder navigation links are clicked.
+3. **Tabbed Favourites & All Views:**
+   - Updated `apps/gallery/views.py`:
+     - Computed `tab_all_count` and `tab_fav_count` scoped to the current folder or search scope before applying `favourite_filter`.
+     - Passed `tab_all_count` and `tab_fav_count` into template context.
+   - Replaced old single toggle button in `templates/gallery/partials/toolbar.html` with `.gallery-tabs-container`:
+     - `ALL` tab (`#tab-all-media`) with badge showing total count.
+     - `FAVOURITES` tab (`#tab-favourites`) with gold star icon and badge showing favourite count.
+     - Preserves folder selection, search queries (`q`), and sort preferences across tab switches.
+4. **Quick 1-Click Favouriting on Thumbnails:**
+   - Updated `templates/gallery/partials/grid.html` to place an interactive `<button type="button" class="photo-card-fav-btn">` on every photo thumbnail.
+   - Implemented `initQuickFavourites()` in `static/js/gallery.js`:
+     - Clicking the star button intercepts the event (`e.stopPropagation()`, `e.preventDefault()`) so the Lightbox modal does not open.
+     - Asynchronously POSTs to `/gallery/photo/<id>/favourite/` using `csrftoken`.
+     - Instantly toggles the star fill, updates `data-favourite`, updates the `#tab-fav-count` badge, and syncs with `window.sgViewer`.
+     - If un-favourited while on the `FAVOURITES` tab, smoothly animates the card's removal and updates the item counter.
+   - Updated `viewer.js` to ensure toggles inside the Lightbox viewer keep the grid's `.photo-card-fav-btn` and tab counts in sync.
+5. **Automated Test Suite Expansion:**
+   - Added unit tests in `apps/gallery/tests/test_sorting_filtering.py`:
+     - `test_tabs_counts_and_rendering`: Verifies `tab_all_count` and `tab_fav_count` calculations and HTML presence of tabs and quick favourite buttons.
+     - `test_quick_favourite_toggle_api`: Verifies POST favourite toggling from False to True and back to False.
+   - Ran `python manage.py test`: All 28 tests passing (100% OK).
+
+### 3. Rationale & Architecture Decisions (Why It Was Done)
+- **Elimination of Horizontal Overflow:** Small mobile viewports (e.g. 360px–414px) cannot accommodate desktop action buttons (`+ ADD FOLDER`, `+ UPLOAD`, user badge, logout) side-by-side in a 56px header. Placing these inside a slide-out drawer preserves clean branding and guarantees touch targets meet accessibility standards (`>= 44px`).
+- **Negative Margin Desktop Sidebar Animation:** Using `margin-left: -240px;` on a flex child allows the `.main-content` pane to dynamically expand to 100% viewport width with hardware-accelerated CSS transitions, avoiding layout reflows or absolute positioning hacks.
+- **Tab Segmented Control vs. Toggle Button:** A single button alternating between "PHOTOS" and "FAVOURITES" causes confusion regarding the current viewing state vs. the target action. An explicit tab strip showing `ALL (X)` and `FAVOURITES (Y)` makes the current scope unmistakable and provides instant affordance.
+- **Event Propagation Guard for Card Actions:** Clicking a favourite star must not trigger the card's container `click` handler which opens the Lightbox. `e.stopPropagation()` and `e.preventDefault()` isolate the action cleanly, giving users high-efficiency curation.

@@ -108,3 +108,40 @@ class SortingAndFilteringTests(TestCase):
         self.assertEqual(resp_asc.status_code, 200)
         # alpha.jpg has oldest metadata date
         self.assertEqual(resp_asc.context['photos'][0].original_filename, 'alpha.jpg')
+
+    def test_tabs_counts_and_rendering(self):
+        # When viewing the chosen folder
+        resp = self.client.get(f"{reverse('gallery:index')}?folder={self.folder.id}")
+        self.assertEqual(resp.status_code, 200)
+        self.assertEqual(resp.context['tab_all_count'], 3)
+        self.assertEqual(resp.context['tab_fav_count'], 2)
+        self.assertContains(resp, 'id="tab-all-media"')
+        self.assertContains(resp, 'id="tab-favourites"')
+        self.assertContains(resp, 'photo-card-fav-btn')
+        self.assertContains(resp, 'burger-menu-btn')
+
+        # When viewing favourites tab inside that folder
+        resp_fav = self.client.get(f"{reverse('gallery:index')}?folder={self.folder.id}&favourite=1")
+        self.assertEqual(resp_fav.status_code, 200)
+        self.assertEqual(len(resp_fav.context['photos']), 2)
+        self.assertEqual(resp_fav.context['tab_all_count'], 3)
+        self.assertEqual(resp_fav.context['tab_fav_count'], 2)
+
+    def test_quick_favourite_toggle_api(self):
+        # p2 is initially not favourite
+        self.assertFalse(self.p2.is_favourite)
+        resp = self.client.post(reverse('gallery:photo_toggle_favourite', kwargs={'pk': self.p2.id}))
+        self.assertEqual(resp.status_code, 200)
+        data = resp.json()
+        self.assertTrue(data['success'])
+        self.assertTrue(data['is_favourite'])
+
+        self.p2.refresh_from_db()
+        self.assertTrue(self.p2.is_favourite)
+
+        # Toggle back to False
+        resp2 = self.client.post(reverse('gallery:photo_toggle_favourite', kwargs={'pk': self.p2.id}))
+        self.assertEqual(resp2.status_code, 200)
+        self.assertFalse(resp2.json()['is_favourite'])
+        self.p2.refresh_from_db()
+        self.assertFalse(self.p2.is_favourite)

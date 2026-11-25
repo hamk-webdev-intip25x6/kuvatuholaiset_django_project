@@ -1,4 +1,4 @@
-<!-- Primary Toolbar (Breadcrumb, Search, Filter, Sort) -->
+<!-- Primary Toolbar (Breadcrumb, Search, Sort) -->
 <div class="toolbar-primary">
   <!-- Breadcrumb -->
   <div class="breadcrumb-trail">
@@ -26,25 +26,6 @@
       <input type="text" id="gallery-search-input" class="search-input" placeholder="FILTER MEDIA" value="{{ q }}" aria-label="Filter media by name, description or tag">
     </div>
 
-    <!-- Photos / Favourites Filter Button -->
-    {% if favourite_filter %}
-      <a href="?{% if active_folder %}folder={{ active_folder.id }}&{% elif all_media_mode %}folder=all&{% endif %}{% if q %}q={{ q }}&{% endif %}sort={{ sort_by }}&direction={{ direction }}" class="filter-badge-btn active" title="Show all photos">
-        <svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor" stroke="currentColor" stroke-width="2">
-          <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"></polygon>
-        </svg>
-        <span>FAVOURITES</span>
-      </a>
-    {% else %}
-      <a href="?{% if active_folder %}folder={{ active_folder.id }}&{% elif all_media_mode %}folder=all&{% endif %}{% if q %}q={{ q }}&{% endif %}favourite=1&sort={{ sort_by }}&direction={{ direction }}" class="filter-badge-btn" title="Filter to favourites">
-        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-          <rect x="3" y="3" width="18" height="18" rx="2" ry="2"></rect>
-          <circle cx="8.5" cy="8.5" r="1.5"></circle>
-          <polyline points="21 15 16 10 5 21"></polyline>
-        </svg>
-        <span>PHOTOS</span>
-      </a>
-    {% endif %}
-
     <!-- Sort Menu Toggle & Dropdown -->
     <div class="sort-menu-container">
       <button type="button" class="sort-toggle-btn" id="sort-menu-btn" title="Sort Options" aria-label="Sort Options">
@@ -55,7 +36,7 @@
         </svg>
       </button>
 
-      <!-- Sort Dropdown Menu (Matches Screenshot 2026-11-17 153442.png) -->
+      <!-- Sort Dropdown Menu (Matches Studio Reference) -->
       <div class="sort-dropdown" id="sort-dropdown-menu">
         <a href="#" class="sort-option {% if sort_by == 'name' %}active{% endif %}" data-sort="name">NAME</a>
         <a href="#" class="sort-option {% if sort_by == 'date_created' %}active{% endif %}" data-sort="date_created">DATE CREATED</a>
@@ -74,16 +55,42 @@
   </div>
 </div>
 
-<!-- Secondary Toolbar (Count & Folder layout indicator) -->
+<!-- Secondary Toolbar: Favourites & All Tabs + Items Counter -->
 <div class="toolbar-secondary">
-  <span>{{ photos_count }} ITEMS</span>
+  <!-- Tabs on top of the image thumbnail list -->
+  <div class="gallery-tabs-container" role="tablist" aria-label="Media filter tabs">
+    <a href="?{% if active_folder %}folder={{ active_folder.id }}&{% elif all_media_mode %}folder=all&{% endif %}{% if q %}q={{ q }}&{% endif %}{% if tag_filter %}tag={{ tag_filter }}&{% endif %}sort={{ sort_by }}&direction={{ direction }}"
+       class="gallery-tab {% if not favourite_filter %}active{% endif %}"
+       role="tab"
+       id="tab-all-media"
+       aria-selected="{% if not favourite_filter %}true{% else %}false{% endif %}">
+      <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <rect x="3" y="3" width="18" height="18" rx="2" ry="2"></rect>
+        <circle cx="8.5" cy="8.5" r="1.5"></circle>
+        <polyline points="21 15 16 10 5 21"></polyline>
+      </svg>
+      <span>ALL</span>
+      {% if active_folder or all_media_mode %}
+        <span class="tab-badge" id="tab-all-count">{{ tab_all_count }}</span>
+      {% endif %}
+    </a>
+
+    <a href="?{% if active_folder %}folder={{ active_folder.id }}&{% elif all_media_mode %}folder=all&{% endif %}{% if q %}q={{ q }}&{% endif %}{% if tag_filter %}tag={{ tag_filter }}&{% endif %}favourite=1&sort={{ sort_by }}&direction={{ direction }}"
+       class="gallery-tab {% if favourite_filter %}active{% endif %}"
+       role="tab"
+       id="tab-favourites"
+       aria-selected="{% if favourite_filter %}true{% else %}false{% endif %}">
+      <svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor" stroke="currentColor" stroke-width="2">
+        <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"></polygon>
+      </svg>
+      <span>FAVOURITES</span>
+      {% if active_folder or all_media_mode %}
+        <span class="tab-badge" id="tab-fav-count">{{ tab_fav_count }}</span>
+      {% endif %}
+    </a>
+  </div>
+
   <div class="toolbar-secondary-right">
-    <span>FOLDERS</span>
-    <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-      <rect x="3" y="3" width="7" height="7"></rect>
-      <rect x="14" y="3" width="7" height="7"></rect>
-      <rect x="14" y="14" width="7" height="7"></rect>
-      <rect x="3" y="14" width="7" height="7"></rect>
-    </svg>
+    <span class="items-count-text">{{ photos_count }} ITEMS</span>
   </div>
 </div>

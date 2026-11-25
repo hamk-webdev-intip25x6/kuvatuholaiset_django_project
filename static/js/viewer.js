@@ -223,6 +223,18 @@ class LightboxViewer {
       const card = document.querySelector(`.photo-card[data-photo-id="${this.currentPhoto.id}"]`);
       if (card) {
         card.setAttribute('data-favourite', isFav ? 'true' : 'false');
+        
+        // Update quick favourite button on thumbnail card
+        const favBtn = card.querySelector('.photo-card-fav-btn');
+        if (favBtn) {
+          favBtn.classList.toggle('active', isFav);
+          const star = favBtn.querySelector('.photo-card-fav-star');
+          if (star) star.setAttribute('fill', isFav ? 'currentColor' : 'none');
+          favBtn.setAttribute('title', isFav ? 'Remove from favourites' : 'Add to favourites');
+          favBtn.setAttribute('aria-label', isFav ? 'Remove from favourites' : 'Add to favourites');
+        }
+
+        // Keep legacy badge in sync if present
         let favBadge = card.querySelector('.photo-card-favourite-badge');
         if (isFav && !favBadge) {
           favBadge = document.createElement('div');
@@ -231,6 +243,13 @@ class LightboxViewer {
           card.querySelector('.photo-card-thumb-wrap').appendChild(favBadge);
         } else if (!isFav && favBadge) {
           favBadge.remove();
+        }
+
+        // Update tab favourites count if visible
+        const favCountEl = document.getElementById('tab-fav-count');
+        if (favCountEl) {
+          let currentCount = parseInt(favCountEl.textContent, 10) || 0;
+          favCountEl.textContent = isFav ? currentCount + 1 : Math.max(0, currentCount - 1);
         }
       }
     }

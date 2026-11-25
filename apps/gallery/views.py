@@ -45,15 +45,19 @@ def index_view(request):
             Q(tags__name__icontains=q)
         ).distinct()
 
-    # Filter: Favourite
-    favourite_filter = request.GET.get('favourite', '').strip()
-    if favourite_filter in ['1', 'true', 'True']:
-        photos_qs = photos_qs.filter(is_favourite=True)
-
     # Filter: Tag
     tag_filter = request.GET.get('tag', '').strip()
     if tag_filter:
         photos_qs = photos_qs.filter(tags__name=tag_filter.lower())
+
+    # Tab counts (total and favourites within the active folder / search scope)
+    tab_all_count = photos_qs.count()
+    tab_fav_count = photos_qs.filter(is_favourite=True).count()
+
+    # Filter: Favourite
+    favourite_filter = request.GET.get('favourite', '').strip()
+    if favourite_filter in ['1', 'true', 'True']:
+        photos_qs = photos_qs.filter(is_favourite=True)
 
     # Sorting
     sort_by = request.GET.get('sort', 'date_created').lower()
@@ -91,6 +95,8 @@ def index_view(request):
         'photos_count': photos.count(),
         'total_photos_count': total_photos_count,
         'q': q,
+        'tab_all_count': tab_all_count,
+        'tab_fav_count': tab_fav_count,
         'favourite_filter': favourite_filter,
         'tag_filter': tag_filter,
         'sort_by': sort_by,

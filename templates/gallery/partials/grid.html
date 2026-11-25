@@ -19,14 +19,18 @@
           </svg>
         </div>
 
-        <!-- Top-right Favourite Star Badge -->
-        {% if photo.is_favourite %}
-          <div class="photo-card-favourite-badge">
-            <svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor" stroke="currentColor" stroke-width="2">
-              <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"></polygon>
-            </svg>
-          </div>
-        {% endif %}
+        <!-- Top-right Quick Favourite Button -->
+        <button type="button"
+                class="photo-card-fav-btn {% if photo.is_favourite %}active{% endif %}"
+                data-photo-id="{{ photo.id }}"
+                title="{% if photo.is_favourite %}Remove from favourites{% else %}Add to favourites{% endif %}"
+                aria-label="{% if photo.is_favourite %}Remove from favourites{% else %}Add to favourites{% endif %}">
+          <svg class="photo-card-fav-star" width="13" height="13" viewBox="0 0 24 24"
+               fill="{% if photo.is_favourite %}currentColor{% else %}none{% endif %}"
+               stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"></polygon>
+          </svg>
+        </button>
 
         <!-- Thumbnail Image -->
         <img src="{% if photo.thumbnail %}{{ photo.thumbnail.url }}{% elif photo.preview_image %}{{ photo.preview_image.url }}{% else %}{{ photo.original_file.url }}{% endif %}"

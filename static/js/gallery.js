@@ -5,6 +5,8 @@
 document.addEventListener('DOMContentLoaded', () => {
   initTheme();
   initSidebar();
+  initMobileMenu();
+  initQuickFavourites();
   initSortDropdown();
   initSearch();
   initModals();
@@ -33,40 +35,52 @@ function getCookie(name) {
 const csrftoken = getCookie('csrftoken');
 
 /* ==========================================================================
-   Theme Management
+   Theme Management (Desktop & Mobile)
    ========================================================================== */
 function initTheme() {
   const themeToggleBtn = document.getElementById('theme-toggle-btn');
+  const mobileThemeToggleBtn = document.getElementById('mobile-theme-toggle-btn');
   const themeIcon = document.getElementById('theme-icon');
+  const mobileThemeIcon = document.getElementById('mobile-theme-icon');
+  const mobileThemeLabel = document.getElementById('mobile-theme-label');
   
   const savedTheme = localStorage.getItem('sg_theme') || 'dark';
   applyTheme(savedTheme);
 
+  const toggleHandler = () => {
+    const currentTheme = document.documentElement.getAttribute('data-theme') || 'dark';
+    const nextTheme = currentTheme === 'dark' ? 'light' : 'dark';
+    applyTheme(nextTheme);
+    localStorage.setItem('sg_theme', nextTheme);
+  };
+
   if (themeToggleBtn) {
-    themeToggleBtn.addEventListener('click', () => {
-      const currentTheme = document.documentElement.getAttribute('data-theme') || 'dark';
-      const nextTheme = currentTheme === 'dark' ? 'light' : 'dark';
-      applyTheme(nextTheme);
-      localStorage.setItem('sg_theme', nextTheme);
-    });
+    themeToggleBtn.addEventListener('click', toggleHandler);
+  }
+
+  if (mobileThemeToggleBtn) {
+    mobileThemeToggleBtn.addEventListener('click', toggleHandler);
   }
 
   function applyTheme(theme) {
     document.documentElement.setAttribute('data-theme', theme);
+    const sunSvg = `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="5"></circle><line x1="12" y1="1" x2="12" y2="3"></line><line x1="12" y1="21" x2="12" y2="23"></line><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"></line><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"></line><line x1="1" y1="12" x2="3" y2="12"></line><line x1="21" y1="12" x2="23" y2="12"></line><line x1="4.22" y1="19.78" x2="5.64" y2="18.36"></line><line x1="18.36" y1="5.64" x2="19.78" y2="4.22"></line></svg>`;
+    const moonSvg = `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path></svg>`;
+
     if (themeIcon) {
-      if (theme === 'light') {
-        // Show moon icon in light mode
-        themeIcon.innerHTML = `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path></svg>`;
-      } else {
-        // Show sun icon in dark mode
-        themeIcon.innerHTML = `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="5"></circle><line x1="12" y1="1" x2="12" y2="3"></line><line x1="12" y1="21" x2="12" y2="23"></line><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"></line><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"></line><line x1="1" y1="12" x2="3" y2="12"></line><line x1="21" y1="12" x2="23" y2="12"></line><line x1="4.22" y1="19.78" x2="5.64" y2="18.36"></line><line x1="18.36" y1="5.64" x2="19.78" y2="4.22"></line></svg>`;
-      }
+      themeIcon.innerHTML = (theme === 'light') ? moonSvg : sunSvg;
+    }
+    if (mobileThemeIcon) {
+      mobileThemeIcon.innerHTML = (theme === 'light') ? moonSvg : sunSvg;
+    }
+    if (mobileThemeLabel) {
+      mobileThemeLabel.textContent = (theme === 'light') ? 'SWITCH TO DARK THEME' : 'SWITCH TO LIGHT THEME';
     }
   }
 }
 
 /* ==========================================================================
-   Sidebar Management (Desktop & Mobile Drawer)
+   Sidebar Management (Desktop Collapse & Mobile Drawer)
    ========================================================================== */
 function initSidebar() {
   const sidebarToggleBtn = document.getElementById('sidebar-toggle-btn');
@@ -76,11 +90,30 @@ function initSidebar() {
   const foldersContainer = document.getElementById('folders-list-container');
   const foldersChevron = document.getElementById('folders-chevron');
 
+  // Restore saved desktop collapse preference
+  if (sidebar && sidebarToggleBtn && window.innerWidth > 768) {
+    if (localStorage.getItem('sg_sidebar_collapsed') === 'true') {
+      sidebar.classList.add('collapsed');
+      sidebarToggleBtn.classList.add('active');
+      sidebarToggleBtn.setAttribute('aria-expanded', 'false');
+    }
+  }
+
   if (sidebarToggleBtn && sidebar) {
     sidebarToggleBtn.addEventListener('click', () => {
-      sidebar.classList.toggle('open');
-      if (sidebarBackdrop) {
-        sidebarBackdrop.classList.toggle('show', sidebar.classList.contains('open'));
+      if (window.innerWidth <= 768) {
+        // Mobile Drawer Toggle
+        sidebar.classList.toggle('open');
+        if (sidebarBackdrop) {
+          sidebarBackdrop.classList.toggle('show', sidebar.classList.contains('open'));
+        }
+      } else {
+        // Desktop Sidebar Collapse/Expand
+        sidebar.classList.toggle('collapsed');
+        const isCollapsed = sidebar.classList.contains('collapsed');
+        localStorage.setItem('sg_sidebar_collapsed', isCollapsed ? 'true' : 'false');
+        sidebarToggleBtn.classList.toggle('active', isCollapsed);
+        sidebarToggleBtn.setAttribute('aria-expanded', (!isCollapsed).toString());
       }
     });
   }
@@ -89,6 +122,19 @@ function initSidebar() {
     sidebarBackdrop.addEventListener('click', () => {
       sidebar.classList.remove('open');
       sidebarBackdrop.classList.remove('show');
+    });
+  }
+
+  // Close mobile sidebar drawer when navigating to a folder or all-media
+  if (sidebar) {
+    const sidebarNavLinks = sidebar.querySelectorAll('.sidebar-link, .folder-item');
+    sidebarNavLinks.forEach(link => {
+      link.addEventListener('click', () => {
+        if (window.innerWidth <= 768) {
+          sidebar.classList.remove('open');
+          if (sidebarBackdrop) sidebarBackdrop.classList.remove('show');
+        }
+      });
     });
   }
 
@@ -101,6 +147,174 @@ function initSidebar() {
       }
     });
   }
+}
+
+/* ==========================================================================
+   Mobile Burger Menu Drawer Management
+   ========================================================================== */
+function initMobileMenu() {
+  const burgerBtn = document.getElementById('burger-menu-btn');
+  const mobileNavMenu = document.getElementById('mobile-nav-menu');
+  const mobileBackdrop = document.getElementById('mobile-menu-backdrop');
+  const mobileCloseBtn = document.getElementById('mobile-menu-close-btn');
+  const mobileUploadBtn = document.getElementById('mobile-upload-btn');
+  const mobileAddFolderBtn = document.getElementById('mobile-add-folder-btn');
+  const uploadModal = document.getElementById('upload-modal');
+  const addFolderModal = document.getElementById('add-folder-modal');
+
+  const openMobileMenu = () => {
+    if (mobileNavMenu) {
+      mobileNavMenu.classList.add('open');
+      mobileNavMenu.setAttribute('aria-hidden', 'false');
+    }
+    if (mobileBackdrop) {
+      mobileBackdrop.classList.add('show');
+    }
+    if (burgerBtn) {
+      burgerBtn.setAttribute('aria-expanded', 'true');
+    }
+  };
+
+  const closeMobileMenu = () => {
+    if (mobileNavMenu) {
+      mobileNavMenu.classList.remove('open');
+      mobileNavMenu.setAttribute('aria-hidden', 'true');
+    }
+    if (mobileBackdrop) {
+      mobileBackdrop.classList.remove('show');
+    }
+    if (burgerBtn) {
+      burgerBtn.setAttribute('aria-expanded', 'false');
+    }
+  };
+
+  if (burgerBtn) {
+    burgerBtn.addEventListener('click', () => {
+      const isOpen = mobileNavMenu && mobileNavMenu.classList.contains('open');
+      if (isOpen) {
+        closeMobileMenu();
+      } else {
+        openMobileMenu();
+      }
+    });
+  }
+
+  if (mobileCloseBtn) {
+    mobileCloseBtn.addEventListener('click', closeMobileMenu);
+  }
+
+  if (mobileBackdrop) {
+    mobileBackdrop.addEventListener('click', closeMobileMenu);
+  }
+
+  // Close on Escape key
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') {
+      closeMobileMenu();
+    }
+  });
+
+  // Mobile Upload action
+  if (mobileUploadBtn && uploadModal) {
+    mobileUploadBtn.addEventListener('click', () => {
+      closeMobileMenu();
+      uploadModal.classList.add('show');
+    });
+  }
+
+  // Mobile Add Folder action
+  if (mobileAddFolderBtn && addFolderModal) {
+    mobileAddFolderBtn.addEventListener('click', () => {
+      closeMobileMenu();
+      addFolderModal.classList.add('show');
+      const input = document.getElementById('folder-name-input');
+      if (input) setTimeout(() => input.focus(), 50);
+    });
+  }
+
+  // Auto-close on viewport resize to desktop
+  window.addEventListener('resize', () => {
+    if (window.innerWidth > 768) {
+      closeMobileMenu();
+    }
+  });
+}
+
+/* ==========================================================================
+   Quick Favourite Action on Photo Grid Cards
+   ========================================================================== */
+function initQuickFavourites() {
+  const favBtns = document.querySelectorAll('.photo-card-fav-btn');
+
+  favBtns.forEach(btn => {
+    btn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      e.preventDefault();
+
+      const photoId = btn.getAttribute('data-photo-id');
+      if (!photoId) return;
+
+      btn.disabled = true;
+
+      fetch(`/gallery/photo/${photoId}/favourite/`, {
+        method: 'POST',
+        headers: {
+          'X-CSRFToken': csrftoken,
+          'X-Requested-With': 'XMLHttpRequest',
+        }
+      })
+      .then(res => res.json())
+      .then(data => {
+        btn.disabled = false;
+        if (data.success) {
+          const isFav = data.is_favourite;
+          btn.classList.toggle('active', isFav);
+          const star = btn.querySelector('.photo-card-fav-star');
+          if (star) {
+            star.setAttribute('fill', isFav ? 'currentColor' : 'none');
+          }
+          btn.setAttribute('title', isFav ? 'Remove from favourites' : 'Add to favourites');
+          btn.setAttribute('aria-label', isFav ? 'Remove from favourites' : 'Add to favourites');
+
+          const card = btn.closest('.photo-card');
+          if (card) {
+            card.setAttribute('data-favourite', isFav ? 'true' : 'false');
+          }
+
+          // Update tab favourites count if present
+          const favCountEl = document.getElementById('tab-fav-count');
+          if (favCountEl) {
+            let currentCount = parseInt(favCountEl.textContent, 10) || 0;
+            favCountEl.textContent = isFav ? currentCount + 1 : Math.max(0, currentCount - 1);
+          }
+
+          // If on Favourites tab and un-favourited, smoothly remove card
+          const isFavTabActive = document.querySelector('.gallery-tab#tab-favourites.active');
+          if (isFavTabActive && !isFav && card) {
+            card.style.transition = 'all 0.25s ease';
+            card.style.opacity = '0';
+            card.style.transform = 'scale(0.92)';
+            setTimeout(() => {
+              card.remove();
+              const remaining = document.querySelectorAll('.photo-card').length;
+              const itemsCountEl = document.querySelector('.items-count-text');
+              if (itemsCountEl) itemsCountEl.textContent = `${remaining} ITEMS`;
+            }, 250);
+          }
+
+          // Keep LightboxViewer in sync if open or loaded
+          if (window.sgViewer && window.sgViewer.photos) {
+            const p = window.sgViewer.photos.find(item => item.id == photoId);
+            if (p) p.isFavourite = isFav;
+          }
+        }
+      })
+      .catch(err => {
+        btn.disabled = false;
+        console.error('Failed to toggle favourite:', err);
+      });
+    });
+  });
 }
 
 /* ==========================================================================
@@ -155,7 +369,6 @@ function initSearch() {
   const searchInput = document.getElementById('gallery-search-input');
   if (!searchInput) return;
 
-  let debounceTimer;
   searchInput.addEventListener('keydown', (e) => {
     if (e.key === 'Enter') {
       e.preventDefault();

@@ -85,6 +85,13 @@ Build and verify **Sane Gallery**, a responsive, secure Django web application f
 - [x] Create `HISTORY.md` tracking all agent changes and enforce mandatory updates in `AGENTS.md`.
 - [x] Add unit tests for UUID path structure, user access isolation, and traversal prevention (26/26 tests passing).
 
+## Phase 8: Mobile Responsiveness, Burger Navigation Drawer, Desktop Sidebar Collapse & Tabbed Favourites
+- [x] Implement responsive mobile burger navigation drawer (`#burger-menu-btn`, `#mobile-nav-menu`, backdrop) housing upload, add folder, theme toggle, and logoff with zero horizontal overflow on small mobile screens.
+- [x] Enhance sidebar toggle button to support both mobile drawer slide-out and desktop collapse/expand (`.sidebar.collapsed` with negative margin transition) with preference persistence in `localStorage`.
+- [x] Replace confusing single "PHOTOS / FAVOURITES" toggle button with dedicated `ALL` and `FAVOURITES` tabs on top of the image thumbnail list, displaying accurate scope counts (`tab_all_count`, `tab_fav_count`).
+- [x] Implement quick 1-click favourite toggle button on all photo cards in the thumbnail grid, stopping propagation, performing AJAX state update, and syncing with Lightbox and tab counter without opening the modal.
+- [x] Add automated unit tests covering tab counts, view rendering, and quick favourite toggle API (28/28 tests passing).
+
 ---
 
 ## Decision & Progress Log
@@ -96,5 +103,8 @@ Build and verify **Sane Gallery**, a responsive, secure Django web application f
 - **Modular Settings & Azure Hardening:** Split settings into `base.py`, `development.py`, and `production.py` to enable strict Azure security configurations (SSL redirects, HSTS, Secure cookies, PostgreSQL support) without impacting local dev.
 - **User Partitioning & UUID Media Storage:** Moved media storage from flat date directories to `users/<user_id>/<subfolder>/YYYY/MM/<uuid>.<ext>` to guarantee complete user data isolation, prevent collisions, eliminate directory traversal, and allow $O(1)$ fast media access validation.
 - **Agent Auditability:** Created `HISTORY.md` and added a permanent mandate in `AGENTS.md` requiring all AI agents to log directives, actions, and architectural rationale on every change.
-- **Testing:** Expanded test suite to 26 unit and integration tests covering auth, multi-tenant isolation, uploads, RAW conversion, image transforms, search, sorting, UUID user partitioning, and path traversal defenses (100% Pass).
+- **Testing:** Expanded test suite to 28 unit and integration tests covering auth, multi-tenant isolation, uploads, RAW conversion, image transforms, search, sorting, UUID user partitioning, path traversal defenses, tab counts, and quick favourite API (100% Pass).
 - **GitHub Actions CI Modernization:** Updated `.github/workflows/django.yml` to target supported Python versions (`["3.10", "3.11", "3.12"]`) for Django 5.x and enabled pip wheel caching with `actions/setup-python@v5`.
+- **Mobile Usability & Navigation Overhaul:** Eliminated mobile header horizontal overflow by creating a dedicated slide-out burger navigation drawer for Upload, Add Folder, Theme Toggle, and Logoff.
+- **Bidirectional Sidebar Control:** Enabled on-demand hiding and showing of the left sidebar on desktop (`margin-left: -240px;`) while maintaining the existing mobile slide-over drawer behavior.
+- **Clear Media Scope Tabs & Quick Favourites:** Removed the counter-intuitive toggle button in favor of prominent `ALL` and `FAVOURITES` tabs directly above the image list, and introduced instant 1-click star buttons directly on thumbnail cards.
