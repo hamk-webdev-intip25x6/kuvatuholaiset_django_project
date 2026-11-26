@@ -2,11 +2,16 @@ import io
 import os
 import tempfile
 from datetime import datetime
-from PIL import Image, ImageOps, ExifTags
+from PIL import Image, ImageOps, ExifTags, ImageSequence
 from django.core.files.base import ContentFile
 from django.utils import timezone
 import rawpy
 import numpy as np
+
+MAX_GIF_BYTES = 25 * 1024 * 1024  # 25 MB
+MAX_GIF_DIMENSION = 4096
+MAX_GIF_FRAMES = 500
+MAX_GIF_TOTAL_PIXELS = 150_000_000
 
 ALLOWED_EXTENSIONS_MAP = {
     '.jpg': 'JPEG',
@@ -149,13 +154,64 @@ def process_image_file(uploaded_file, filename):
         except Exception:
             pass
 
-    else:
-        # Standard bitmap format (JPEG, PNG, GIF)
+    elif file_format == 'GIF':
+        if file_size == 0:
+            raise ValueError(f"Empty GIF file '{filename}'.")
+        if file_size > MAX_GIF_BYTES:
+            raise ValueError(
+                f"GIF file '{filename}' exceeds the maximum allowed size ({MAX_GIF_BYTES // (1024 * 1024)} MB)."
+            )
+
         try:
-            base_image = Image.open(io.BytesIO(raw_bytes))
-            base_image.verify()  # verify integrity
+            verify_img = Image.open(io.BytesIO(raw_bytes))
+            detected_format = (verify_img.format or '').upper()
+            verify_img.verify()
+        except Exception as e:
+            raise ValueError(f"Corrupt or invalid GIF file '{filename}': {str(e)}")
+
+        if detected_format != 'GIF':
+            raise ValueError(f"Invalid GIF content in '{filename}': detected format '{detected_format or 'unknown'}'.")
+
+        try:
+            gif_img = Image.open(io.BytesIO(raw_bytes))
+            width, height = gif_img.size
+            if width <= 0 or height <= 0 or width > MAX_GIF_DIMENSION or height > MAX_GIF_DIMENSION:
+                raise ValueError(
+                    f"GIF dimensions ({width}x{height}) exceed the maximum allowed {MAX_GIF_DIMENSION}x{MAX_GIF_DIMENSION}."
+                )
+
+            frame_count = 0
+            for frame in ImageSequence.Iterator(gif_img):
+                frame_count += 1
+                if frame_count > MAX_GIF_FRAMES:
+                    raise ValueError(
+                        f"GIF '{filename}' exceeds the maximum allowed frame count ({MAX_GIF_FRAMES})."
+                    )
+                if width * height * frame_count > MAX_GIF_TOTAL_PIXELS:
+                    raise ValueError(f"GIF '{filename}' exceeds the maximum total decoded pixel budget.")
+                frame.load()
+
+            if frame_count < 1:
+                raise ValueError(f"GIF '{filename}' contains no decodable frames.")
+
+            gif_img.seek(0)
+            base_image = prepare_rgb_image(gif_img.copy())
+        except ValueError:
+            raise
+        except Exception as e:
+            raise ValueError(f"Corrupt or malformed GIF frames in '{filename}': {str(e)}")
+
+    else:
+        # Standard static bitmap format (JPEG, PNG)
+        try:
+            verify_img = Image.open(io.BytesIO(raw_bytes))
+            detected_format = (verify_img.format or '').upper()
+            verify_img.verify()  # verify integrity
         except Exception as e:
             raise ValueError(f"Corrupt or invalid image file '{filename}': {str(e)}")
+
+        if detected_format != file_format:
+            raise ValueError(f"Invalid {file_format} content in '{filename}'.")
 
         # Re-open for processing as verify() damages image state
         base_image = Image.open(io.BytesIO(raw_bytes))
@@ -173,12 +229,17 @@ def process_image_file(uploaded_file, filename):
     # Fallback for date_created
     date_created = metadata_date or timezone.now()
 
-    # Generate Web Preview (Max 1920x1920)
-    preview_img = base_image.copy()
-    preview_img.thumbnail((1920, 1920), Image.Resampling.LANCZOS)
-    preview_io = io.BytesIO()
-    preview_img.save(preview_io, format='JPEG', quality=88, optimize=True)
-    preview_content = ContentFile(preview_io.getvalue(), name=f"{os.path.splitext(filename)[0]}_preview.jpg")
+    # For GIFs, thumbnails are intentionally static JPEGs (400x400) for fast grid rendering,
+    # while preview_content is omitted so the full-size lightbox serves the animated original GIF.
+    if file_format == 'GIF':
+        preview_content = None
+    else:
+        # Generate Web Preview (Max 1920x1920)
+        preview_img = base_image.copy()
+        preview_img.thumbnail((1920, 1920), Image.Resampling.LANCZOS)
+        preview_io = io.BytesIO()
+        preview_img.save(preview_io, format='JPEG', quality=88, optimize=True)
+        preview_content = ContentFile(preview_io.getvalue(), name=f"{os.path.splitext(filename)[0]}_preview.jpg")
 
     # Generate Thumbnail (Max 400x400)
     thumb_img = base_image.copy()
@@ -186,6 +247,8 @@ def process_image_file(uploaded_file, filename):
     thumb_io = io.BytesIO()
     thumb_img.save(thumb_io, format='JPEG', quality=82, optimize=True)
     thumb_content = ContentFile(thumb_io.getvalue(), name=f"{os.path.splitext(filename)[0]}_thumb.jpg")
+
+    uploaded_file.seek(0)
 
     return {
         'file_format': file_format,

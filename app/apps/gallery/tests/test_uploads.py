@@ -1,7 +1,8 @@
 import io
 import os
+import tempfile
 from unittest.mock import patch
-from django.test import TestCase, Client
+from django.test import TestCase, Client, override_settings
 from django.contrib.auth.models import User
 from django.urls import reverse
 from django.core.files.uploadedfile import SimpleUploadedFile
@@ -113,3 +114,129 @@ class UploadAndProcessingTests(TestCase):
 
         self.assertFalse(os.path.isfile(orig_path))
         self.assertFalse(os.path.isfile(thumb_path))
+
+
+
+class GifAnimationAndSecurityTests(TestCase):
+    def setUp(self):
+        self.user = User.objects.create_user(username='gifuser', password='Password123!')
+        self.client = Client()
+        self.assertTrue(self.client.login(username='gifuser', password='Password123!'))
+        self.folder = Folder.objects.create(owner=self.user, name='Gifs')
+
+    def _make_gif_bytes(self, frame_colors, size=(120, 80)):
+        frames = [Image.new('RGB', size, color=c) for c in frame_colors]
+        buf = io.BytesIO()
+        if len(frames) == 1:
+            frames[0].save(buf, format='GIF')
+        else:
+            frames[0].save(
+                buf,
+                format='GIF',
+                save_all=True,
+                append_images=frames[1:],
+                duration=80,
+                loop=0,
+            )
+        return buf.getvalue()
+
+    def test_multiframe_gif_retains_animation_and_serves_animated_original(self):
+        raw_gif = self._make_gif_bytes(['red', 'green', 'blue'], size=(240, 160))
+
+        with tempfile.TemporaryDirectory() as tmp_media:
+            with override_settings(MEDIA_ROOT=tmp_media):
+                upload_file = SimpleUploadedFile('party.gif', raw_gif, content_type='image/gif')
+                resp = self.client.post(reverse('gallery:photo_upload'), {
+                    'files': [upload_file],
+                    'folder': self.folder.id,
+                })
+                self.assertEqual(resp.status_code, 302)
+
+                photo = Photo.objects.get(owner=self.user, folder=self.folder, original_filename='party.gif')
+                self.assertEqual(photo.file_format, 'GIF')
+                self.assertFalse(bool(photo.preview_image))
+                self.assertTrue(bool(photo.thumbnail))
+
+                # Stored original retains all 3 frames
+                with Image.open(photo.original_file.path) as stored_img:
+                    self.assertEqual(stored_img.format, 'GIF')
+                    self.assertGreater(getattr(stored_img, 'n_frames', 1), 1)
+                    self.assertEqual(stored_img.n_frames, 3)
+
+                # Grid data-preview-url and detail JSON point to animated original_file.url
+                index_resp = self.client.get(f"{reverse('gallery:index')}?folder={self.folder.id}")
+                self.assertEqual(index_resp.status_code, 200)
+                self.assertContains(index_resp, f'data-preview-url="{photo.original_file.url}"')
+
+                detail_resp = self.client.get(reverse('gallery:photo_detail_json', kwargs={'pk': photo.id}))
+                self.assertEqual(detail_resp.status_code, 200)
+                self.assertEqual(detail_resp.json()['preview_url'], photo.original_file.url)
+
+                # Served preview_url returns image/gif with > 1 frame
+                served_resp = self.client.get(detail_resp.json()['preview_url'])
+                self.assertEqual(served_resp.status_code, 200)
+                self.assertEqual(served_resp['Content-Type'], 'image/gif')
+                served_bytes = b''.join(served_resp.streaming_content)
+                served_resp.close()
+                with Image.open(io.BytesIO(served_bytes)) as served_img:
+                    self.assertEqual(served_img.format, 'GIF')
+                    self.assertGreater(getattr(served_img, 'n_frames', 1), 1)
+
+    def test_single_frame_gif_upload_succeeds(self):
+        raw_gif = self._make_gif_bytes(['purple'], size=(160, 120))
+        with tempfile.TemporaryDirectory() as tmp_media:
+            with override_settings(MEDIA_ROOT=tmp_media):
+                upload_file = SimpleUploadedFile('single.gif', raw_gif, content_type='image/gif')
+                resp = self.client.post(reverse('gallery:photo_upload'), {
+                    'files': [upload_file],
+                    'folder': self.folder.id,
+                })
+                self.assertEqual(resp.status_code, 302)
+                photo = Photo.objects.get(owner=self.user, original_filename='single.gif')
+                self.assertEqual(photo.file_format, 'GIF')
+                with Image.open(photo.original_file.path) as stored_img:
+                    self.assertEqual(getattr(stored_img, 'n_frames', 1), 1)
+
+    def test_oversized_animated_gif_rejected(self):
+        # 1. Excessive dimensions (exceeds MAX_GIF_DIMENSION)
+        wide_gif = self._make_gif_bytes(['red', 'blue'], size=(4100, 16))
+        with self.assertRaises(ValueError):
+            process_image_file(io.BytesIO(wide_gif), 'wide.gif')
+
+        # 2. Excessive frame count
+        many_frames_gif = self._make_gif_bytes(['red', 'green', 'blue', 'yellow'], size=(32, 32))
+        with patch('gallery.services.image_processor.MAX_GIF_FRAMES', 3):
+            with self.assertRaises(ValueError):
+                process_image_file(io.BytesIO(many_frames_gif), 'many_frames.gif')
+
+        # 3. Excessive byte size via upload endpoint
+        with tempfile.TemporaryDirectory() as tmp_media:
+            with override_settings(MEDIA_ROOT=tmp_media):
+                with patch('gallery.services.image_processor.MAX_GIF_BYTES', 50):
+                    upload_file = SimpleUploadedFile('heavy.gif', many_frames_gif, content_type='image/gif')
+                    self.client.post(reverse('gallery:photo_upload'), {
+                        'files': [upload_file],
+                        'folder': self.folder.id,
+                    })
+                    self.assertFalse(Photo.objects.filter(owner=self.user, original_filename='heavy.gif').exists())
+
+    def test_malformed_file_with_gif_extension_rejected(self):
+        # 1. Corrupt non-image bytes with .gif extension
+        with self.assertRaises(ValueError):
+            process_image_file(io.BytesIO(b'GIF89a-not-actually-a-valid-gif'), 'corrupt.gif')
+
+        # 2. Valid PNG bytes disguised with .gif extension
+        png_buf = io.BytesIO()
+        Image.new('RGB', (64, 64), color='orange').save(png_buf, format='PNG')
+        with self.assertRaises(ValueError):
+            process_image_file(io.BytesIO(png_buf.getvalue()), 'disguised.gif')
+
+        # 3. Upload endpoint rejects malformed .gif without saving Photo
+        with tempfile.TemporaryDirectory() as tmp_media:
+            with override_settings(MEDIA_ROOT=tmp_media):
+                bad_upload = SimpleUploadedFile('fake.gif', b'<script>alert(1)</script>', content_type='image/gif')
+                self.client.post(reverse('gallery:photo_upload'), {
+                    'files': [bad_upload],
+                    'folder': self.folder.id,
+                })
+                self.assertFalse(Photo.objects.filter(owner=self.user, original_filename='fake.gif').exists())

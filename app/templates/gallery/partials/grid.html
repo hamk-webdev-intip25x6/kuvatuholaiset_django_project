@@ -3,7 +3,7 @@
     <div class="photo-card"
          data-photo-id="{{ photo.id }}"
          data-filename="{{ photo.original_filename }}"
-         data-preview-url="{% if photo.preview_image %}{{ photo.preview_image.url }}{% else %}{{ photo.original_file.url }}{% endif %}"
+         data-preview-url="{% if photo.file_format == 'GIF' %}{{ photo.original_file.url }}{% elif photo.preview_image %}{{ photo.preview_image.url }}{% else %}{{ photo.original_file.url }}{% endif %}"
          data-favourite="{% if photo.is_favourite %}true{% else %}false{% endif %}"
          tabindex="0"
          role="button"

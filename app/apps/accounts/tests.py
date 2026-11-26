@@ -299,7 +299,9 @@ class AccountSettingsTests(TestCase):
 
                 # Owner can fetch avatar via protected media serve; User B gets 404
                 media_url = profile.profile_picture.url
-                self.assertEqual(self.client_a.get(media_url).status_code, 200)
+                resp_media = self.client_a.get(media_url)
+                self.assertEqual(resp_media.status_code, 200)
+                resp_media.close()
                 self.assertEqual(self.client_b.get(media_url).status_code, 404)
 
                 # Replace with new JPEG avatar and confirm old file is deleted from storage

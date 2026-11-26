@@ -339,7 +339,7 @@ def photo_detail_json(request, pk):
     data = {
         'id': photo.id,
         'original_filename': photo.original_filename,
-        'preview_url': photo.preview_image.url if photo.preview_image else photo.original_file.url,
+        'preview_url': photo.original_file.url if photo.file_format == 'GIF' else (photo.preview_image.url if photo.preview_image else photo.original_file.url),
         'thumbnail_url': photo.thumbnail.url if photo.thumbnail else photo.original_file.url,
         'original_url': photo.original_file.url,
         'download_url': f"/gallery/photo/{photo.id}/download/",
