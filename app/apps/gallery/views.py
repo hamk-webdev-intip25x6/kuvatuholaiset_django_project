@@ -1,13 +1,15 @@
 import json
 import os
+from urllib.parse import urlsplit
 from django.conf import settings
 from django.shortcuts import render, redirect, get_object_or_404
 from django.urls import reverse
 from django.contrib.auth.decorators import login_required
-from django.views.decorators.http import require_POST, require_GET
+from django.views.decorators.http import require_POST, require_GET, require_safe
 from django.http import JsonResponse, HttpResponse, Http404, FileResponse
 from django.db.models import Q, Count, F
 from django.utils import timezone
+from django.utils.http import url_has_allowed_host_and_scheme
 from django.contrib import messages
 from django.core.paginator import Paginator
 
@@ -23,6 +25,7 @@ def _is_ajax_or_json(request):
     return (
         request.headers.get('x-requested-with') == 'XMLHttpRequest'
         or request.content_type == 'application/json'
+        or 'application/json' in request.headers.get('accept', '')
     )
 
 
@@ -271,30 +274,53 @@ def folder_delete(request, pk):
 @require_POST
 def photo_upload(request):
     user = request.user
-    files = request.FILES.getlist('files')
     folder_id = request.POST.get('folder', '').strip()
 
     folder = None
     if folder_id and folder_id != 'all' and folder_id.isdigit():
         folder = get_object_or_404(Folder, id=int(folder_id), owner=user)
-    elif folder_id == 'all' or not folder_id:
-        # If user has at least one folder, default to it, or create default 'Default' folder
+
+    post_data = request.POST.copy()
+    if folder_id == 'all':
+        post_data['folder'] = ''
+
+    form = PhotoUploadForm(post_data, request.FILES, user=user)
+    if not form.is_valid():
+        error_msg = 'No files provided for upload.'
+        if 'files' in form.errors and form.errors['files']:
+            error_msg = form.errors['files'][0]
+        elif 'folder' in form.errors and form.errors['folder']:
+            error_msg = form.errors['folder'][0]
+
+        if _is_ajax_or_json(request):
+            return JsonResponse({'success': False, 'error': error_msg}, status=400)
+
+        messages.error(request, error_msg)
+        referer = request.META.get('HTTP_REFERER', '')
+        if referer and url_has_allowed_host_and_scheme(referer, allowed_hosts={request.get_host()}):
+            parsed = urlsplit(referer)
+            target = parsed.path or reverse('gallery:index')
+            if parsed.query:
+                target = f"{target}?{parsed.query}"
+            return redirect(target)
+        if folder is not None:
+            return redirect(f"{reverse('gallery:index')}?folder={folder.id}")
+        if folder_id == 'all':
+            return redirect(f"{reverse('gallery:index')}?folder=all")
+        return redirect('gallery:index')
+
+    if folder is None:
         default_folder, _ = Folder.objects.get_or_create(owner=user, parent=None, name='Default')
         folder = default_folder
 
-    if not files:
-        if request.headers.get('x-requested-with') == 'XMLHttpRequest' or 'multipart/form-data' in request.content_type:
-            return JsonResponse({'success': False, 'error': 'No files provided for upload.'}, status=400)
-        messages.error(request, 'No files provided for upload.')
-        return redirect('gallery:index')
-
+    files = form.cleaned_data['files']
     uploaded_count = 0
     errors = []
 
     for f in files:
         try:
             processed = process_image_file(f, f.name)
-            photo = Photo.objects.create(
+            Photo.objects.create(
                 owner=user,
                 folder=folder,
                 original_file=f,
@@ -312,13 +338,13 @@ def photo_upload(request):
         except Exception as e:
             errors.append(f"{f.name}: {str(e)}")
 
-    if request.headers.get('x-requested-with') == 'XMLHttpRequest' or request.is_ajax if hasattr(request, 'is_ajax') else False:
+    if _is_ajax_or_json(request):
         return JsonResponse({
             'success': uploaded_count > 0,
             'uploaded_count': uploaded_count,
             'errors': errors,
             'folder_id': folder.id if folder else 'all',
-        })
+        }, status=200 if uploaded_count > 0 else 400)
 
     if uploaded_count > 0:
         messages.success(request, f"Successfully uploaded {uploaded_count} image(s).")
@@ -326,7 +352,7 @@ def photo_upload(request):
         for err in errors:
             messages.warning(request, err)
 
-    dest_url = f"{redirect('gallery:index').url}?folder={folder.id}" if folder else redirect('gallery:index').url
+    dest_url = f"{reverse('gallery:index')}?folder={folder.id}" if folder else reverse('gallery:index')
     return redirect(dest_url)
 
 
@@ -412,6 +438,7 @@ def photo_delete(request, pk):
 
 
 @login_required
+@require_safe
 def photo_download(request, pk):
     photo = get_object_or_404(Photo, id=pk, owner=request.user)
     if not photo.original_file or not os.path.isfile(photo.original_file.path):
@@ -421,6 +448,7 @@ def photo_download(request, pk):
 
 
 @login_required
+@require_safe
 def protected_media_serve(request, path):
     """
     Safely serves user media files ensuring strict ownership isolation:

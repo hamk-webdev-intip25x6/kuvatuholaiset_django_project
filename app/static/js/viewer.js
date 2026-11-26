@@ -532,7 +532,7 @@ class LightboxViewer {
     fetch(`/gallery/photo/${this.currentPhoto.id}/update/`, {
       method: 'POST',
       headers: {
-        'X-CSRFToken': csrftoken,
+        'X-CSRFToken': (window.getCsrfToken ? window.getCsrfToken() : ''),
         'X-Requested-With': 'XMLHttpRequest',
       },
       body: formData,
@@ -558,7 +558,7 @@ class LightboxViewer {
     fetch(`/gallery/photo/${this.currentPhoto.id}/update/`, {
       method: 'POST',
       headers: {
-        'X-CSRFToken': csrftoken,
+        'X-CSRFToken': (window.getCsrfToken ? window.getCsrfToken() : ''),
         'X-Requested-With': 'XMLHttpRequest',
       },
       body: formData,
@@ -581,7 +581,7 @@ class LightboxViewer {
     fetch(`/gallery/photo/${this.currentPhoto.id}/favourite/`, {
       method: 'POST',
       headers: {
-        'X-CSRFToken': csrftoken,
+        'X-CSRFToken': (window.getCsrfToken ? window.getCsrfToken() : ''),
         'X-Requested-With': 'XMLHttpRequest',
       }
     })
@@ -600,7 +600,7 @@ class LightboxViewer {
       fetch(`/gallery/photo/${this.currentPhoto.id}/delete/`, {
         method: 'POST',
         headers: {
-          'X-CSRFToken': csrftoken,
+          'X-CSRFToken': (window.getCsrfToken ? window.getCsrfToken() : ''),
           'X-Requested-With': 'XMLHttpRequest',
         }
       })

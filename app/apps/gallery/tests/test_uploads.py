@@ -240,3 +240,107 @@ class GifAnimationAndSecurityTests(TestCase):
                     'folder': self.folder.id,
                 })
                 self.assertFalse(Photo.objects.filter(owner=self.user, original_filename='fake.gif').exists())
+
+
+
+class UploadValidationAndAuthTests(TestCase):
+    def setUp(self):
+        self.user = User.objects.create_user(username='uploadtester', password='Password123!')
+        self.client = Client()
+        self.assertTrue(self.client.login(username='uploadtester', password='Password123!'))
+        self.folder = Folder.objects.create(owner=self.user, name='MyPhotos')
+        self.upload_url = reverse('gallery:photo_upload')
+        self.index_url = reverse('gallery:index')
+        self.login_url = reverse('login')
+
+    def test_upload_modal_renders_accessible_error_banner_and_focusable_input(self):
+        resp = self.client.get(f"{self.index_url}?folder={self.folder.id}")
+        self.assertEqual(resp.status_code, 200)
+        self.assertContains(resp, 'id="upload-error"')
+        self.assertContains(resp, 'class="form-error-banner"')
+        self.assertContains(resp, 'id="upload-file-input"')
+        self.assertContains(resp, 'class="sr-only-file-input"')
+
+    def test_empty_normal_form_submission_redirects_with_html_message_not_raw_json(self):
+        # Standard browser multipart/form-data POST without files
+        resp = self.client.post(
+            self.upload_url,
+            {'folder': self.folder.id},
+            HTTP_REFERER=f"http://testserver{self.index_url}?folder={self.folder.id}",
+            follow=True,
+        )
+        self.assertEqual(resp.status_code, 200)
+        self.assertIn('text/html', resp['Content-Type'])
+        self.assertRedirects(resp, f"{self.index_url}?folder={self.folder.id}")
+        self.assertContains(resp, 'No files provided for upload.')
+        self.assertEqual(Photo.objects.filter(owner=self.user).count(), 0)
+
+    def test_empty_ajax_or_fetch_submission_returns_json_400(self):
+        # XMLHttpRequest
+        resp_xhr = self.client.post(
+            self.upload_url,
+            {'folder': self.folder.id},
+            HTTP_X_REQUESTED_WITH='XMLHttpRequest',
+        )
+        self.assertEqual(resp_xhr.status_code, 400)
+        self.assertIn('application/json', resp_xhr['Content-Type'])
+        self.assertFalse(resp_xhr.json()['success'])
+        self.assertEqual(resp_xhr.json()['error'], 'No files provided for upload.')
+
+        # Fetch explicitly requesting JSON via Accept header
+        resp_fetch = self.client.post(
+            self.upload_url,
+            {'folder': self.folder.id},
+            HTTP_ACCEPT='application/json',
+        )
+        self.assertEqual(resp_fetch.status_code, 400)
+        self.assertIn('application/json', resp_fetch['Content-Type'])
+        self.assertFalse(resp_fetch.json()['success'])
+
+    def test_successful_upload_with_temp_media_root(self):
+        img = Image.new('RGB', (400, 300), color='navy')
+        buf = io.BytesIO()
+        img.save(buf, format='JPEG')
+        buf.seek(0)
+        upload_file = SimpleUploadedFile('valid.jpg', buf.read(), content_type='image/jpeg')
+
+        with tempfile.TemporaryDirectory() as tmp_media:
+            with override_settings(MEDIA_ROOT=tmp_media):
+                resp = self.client.post(
+                    self.upload_url,
+                    {'files': [upload_file], 'folder': self.folder.id},
+                    follow=True,
+                )
+                self.assertEqual(resp.status_code, 200)
+                self.assertRedirects(resp, f"{self.index_url}?folder={self.folder.id}")
+                self.assertContains(resp, 'Successfully uploaded 1 image(s).')
+                self.assertEqual(Photo.objects.filter(owner=self.user, folder=self.folder).count(), 1)
+
+    def test_upload_without_valid_csrf_token_rejected_with_403(self):
+        csrf_client = Client(enforce_csrf_checks=True)
+        self.assertTrue(csrf_client.login(username='uploadtester', password='Password123!'))
+
+        img = Image.new('RGB', (100, 100), color='teal')
+        buf = io.BytesIO()
+        img.save(buf, format='JPEG')
+        buf.seek(0)
+        upload_file = SimpleUploadedFile('nocsrf.jpg', buf.read(), content_type='image/jpeg')
+
+        resp = csrf_client.post(self.upload_url, {'files': [upload_file], 'folder': self.folder.id})
+        self.assertEqual(resp.status_code, 403)
+        self.assertEqual(Photo.objects.filter(owner=self.user).count(), 0)
+
+    def test_anonymous_upload_inaccessible_and_redirects_to_login(self):
+        anon = Client()
+        resp = anon.post(self.upload_url, {'folder': self.folder.id})
+        self.assertEqual(resp.status_code, 302)
+        self.assertIn(self.login_url, resp.url)
+
+        resp_ajax = anon.post(
+            self.upload_url,
+            {'folder': self.folder.id},
+            HTTP_X_REQUESTED_WITH='XMLHttpRequest',
+        )
+        self.assertEqual(resp_ajax.status_code, 302)
+        self.assertIn(self.login_url, resp_ajax.url)
+        self.assertEqual(Photo.objects.count(), 0)

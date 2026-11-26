@@ -41,6 +41,7 @@
     <form method="post" action="{% url 'gallery:photo_upload' %}" enctype="multipart/form-data" id="upload-form">
       {% csrf_token %}
       <div class="modal-body">
+        <div id="upload-error" class="form-error-banner" role="alert" hidden></div>
         <!-- Target Folder Selection -->
         <div class="form-group">
           <label for="upload-target-folder" class="form-label">DESTINATION FOLDER</label>
@@ -58,7 +59,7 @@
         <!-- Drag & Drop Zone -->
         <div class="dropzone-area" id="upload-dropzone">
           <div class="dropzone-icon">
-            <svg width="36" height="36" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <svg width="36" height="36" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
               <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
               <polyline points="17 8 12 3 7 8"></polyline>
               <line x1="12" y1="3" x2="12" y2="15"></line>
@@ -66,7 +67,7 @@
           </div>
           <div class="dropzone-text">Click to browse or drag and drop images here</div>
           <div class="dropzone-subtext">Supports JPEG, PNG, GIF, and camera RAW (.CR2, .NEF, .ARW, .DNG, .ORF, .RW2, .RAF)</div>
-          <input type="file" name="files" id="upload-file-input" multiple accept=".jpg,.jpeg,.png,.gif,.cr2,.nef,.arw,.dng,.orf,.rw2,.raf" style="display: none;">
+          <input type="file" name="files" id="upload-file-input" class="sr-only-file-input" multiple accept=".jpg,.jpeg,.png,.gif,.cr2,.nef,.arw,.dng,.orf,.rw2,.raf" aria-label="Image files to upload">
         </div>
 
         <!-- Selected Files Preview List -->

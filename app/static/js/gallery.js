@@ -32,7 +32,16 @@ function getCookie(name) {
   return cookieValue;
 }
 
-const csrftoken = getCookie('csrftoken');
+function getCsrfToken() {
+  const cookieToken = getCookie('csrftoken');
+  if (cookieToken) {
+    return cookieToken;
+  }
+  const domInput = document.querySelector('input[name="csrfmiddlewaretoken"]');
+  return domInput ? domInput.value : '';
+}
+
+window.getCsrfToken = getCsrfToken;
 
 /* ==========================================================================
    Theme Management (Desktop & Mobile with Per-User Persistence)
@@ -73,7 +82,7 @@ function initTheme() {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
-          'X-CSRFToken': getCookie('csrftoken') || '',
+          'X-CSRFToken': getCsrfToken(),
           'X-Requested-With': 'XMLHttpRequest',
         },
         body: JSON.stringify({ theme: nextTheme }),
@@ -402,7 +411,7 @@ function initMobileMenu() {
   if (mobileUploadBtn && uploadModal) {
     mobileUploadBtn.addEventListener('click', () => {
       closeMobileMenu();
-      uploadModal.classList.add('show');
+      openUploadModal();
     });
   }
 
@@ -441,7 +450,7 @@ function initQuickFavourites() {
       fetch(`/gallery/photo/${photoId}/favourite/`, {
         method: 'POST',
         headers: {
-          'X-CSRFToken': csrftoken,
+          'X-CSRFToken': getCsrfToken(),
           'X-Requested-With': 'XMLHttpRequest',
         }
       })
@@ -588,6 +597,41 @@ function openAddFolderModal() {
   }
 }
 
+function clearUploadError() {
+  const errorBanner = document.getElementById('upload-error');
+  const dropzone = document.getElementById('upload-dropzone');
+  const fileInput = document.getElementById('upload-file-input');
+
+  if (errorBanner) {
+    errorBanner.textContent = '';
+    errorBanner.hidden = true;
+  }
+  if (dropzone) {
+    dropzone.classList.remove('has-error');
+  }
+  if (fileInput) {
+    fileInput.removeAttribute('aria-invalid');
+    fileInput.removeAttribute('aria-describedby');
+  }
+}
+
+function openUploadModal() {
+  const uploadModal = document.getElementById('upload-modal');
+  const uploadSubmitBtn = document.getElementById('upload-submit-btn');
+  const fileInput = document.getElementById('upload-file-input');
+
+  if (!uploadModal) return;
+  clearUploadError();
+  if (uploadSubmitBtn) {
+    uploadSubmitBtn.disabled = false;
+    uploadSubmitBtn.textContent = 'UPLOAD FILES';
+  }
+  uploadModal.classList.add('show');
+  if (fileInput) {
+    setTimeout(() => fileInput.focus(), 50);
+  }
+}
+
 function initModals() {
   // Add Folder Modal (Header + Sidebar triggers)
   const addFolderBtn = document.getElementById('add-folder-btn');
@@ -623,12 +667,13 @@ function initModals() {
   const uploadCancel = document.getElementById('upload-cancel');
 
   if (uploadBtn && uploadModal) {
-    uploadBtn.addEventListener('click', () => {
-      uploadModal.classList.add('show');
-    });
+    uploadBtn.addEventListener('click', openUploadModal);
   }
 
-  const closeUploadModal = () => uploadModal && uploadModal.classList.remove('show');
+  const closeUploadModal = () => {
+    if (uploadModal) uploadModal.classList.remove('show');
+    clearUploadError();
+  };
   if (uploadClose) uploadClose.addEventListener('click', closeUploadModal);
   if (uploadCancel) uploadCancel.addEventListener('click', closeUploadModal);
 
@@ -671,7 +716,7 @@ function initFolderActions() {
       fetch(addFolderForm.action, {
         method: 'POST',
         headers: {
-          'X-CSRFToken': getCookie('csrftoken') || '',
+          'X-CSRFToken': getCsrfToken(),
           'X-Requested-With': 'XMLHttpRequest',
         },
         body: new FormData(addFolderForm),
@@ -712,7 +757,7 @@ function initFolderActions() {
     return fetch(`/gallery/folder/${folderId}/delete/`, {
       method: 'POST',
       headers: {
-        'X-CSRFToken': getCookie('csrftoken') || '',
+        'X-CSRFToken': getCsrfToken(),
         'Content-Type': 'application/json',
         'X-Requested-With': 'XMLHttpRequest',
       },
@@ -827,10 +872,15 @@ function initUploadForm() {
   const selectedFilesContainer = document.getElementById('selected-files-list');
   const uploadSubmitBtn = document.getElementById('upload-submit-btn');
   const uploadForm = document.getElementById('upload-form');
+  const uploadError = document.getElementById('upload-error');
 
   if (!dropzone || !fileInput) return;
 
-  dropzone.addEventListener('click', () => fileInput.click());
+  dropzone.addEventListener('click', (e) => {
+    if (e.target !== fileInput) {
+      fileInput.click();
+    }
+  });
 
   ['dragenter', 'dragover'].forEach(eventName => {
     dropzone.addEventListener(eventName, (e) => {
@@ -852,11 +902,15 @@ function initUploadForm() {
     const dt = e.dataTransfer;
     if (dt && dt.files && dt.files.length > 0) {
       fileInput.files = dt.files;
+      clearUploadError();
       renderFileList(dt.files);
     }
   });
 
   fileInput.addEventListener('change', () => {
+    if (fileInput.files && fileInput.files.length > 0) {
+      clearUploadError();
+    }
     renderFileList(fileInput.files);
   });
 
@@ -895,7 +949,20 @@ function initUploadForm() {
   }
 
   if (uploadForm && uploadSubmitBtn) {
-    uploadForm.addEventListener('submit', () => {
+    uploadForm.addEventListener('submit', (e) => {
+      if (!fileInput.files || fileInput.files.length === 0) {
+        e.preventDefault();
+        if (uploadError) {
+          uploadError.textContent = 'Please select at least one image file to upload.';
+          uploadError.hidden = false;
+        }
+        dropzone.classList.add('has-error');
+        fileInput.setAttribute('aria-invalid', 'true');
+        fileInput.setAttribute('aria-describedby', 'upload-error');
+        fileInput.focus();
+        return;
+      }
+      clearUploadError();
       uploadSubmitBtn.disabled = true;
       uploadSubmitBtn.textContent = 'UPLOADING...';
     });

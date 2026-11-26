@@ -14,14 +14,21 @@ class MultipleFileField(forms.FileField):
     def clean(self, data, initial=None):
         single_file_clean = super().clean
         if isinstance(data, (list, tuple)):
+            if not data:
+                return [single_file_clean(None, initial)] if self.required else []
             result = [single_file_clean(d, initial) for d in data]
         else:
-            result = [single_file_clean(data, initial)] if data else []
+            result = [single_file_clean(data, initial)] if data else (
+                [single_file_clean(None, initial)] if self.required else []
+            )
         return result
 
 
 class PhotoUploadForm(forms.Form):
-    files = MultipleFileField(required=True)
+    files = MultipleFileField(
+        required=True,
+        error_messages={'required': 'No files provided for upload.'},
+    )
     folder = forms.ModelChoiceField(queryset=Folder.objects.none(), required=False)
 
     def __init__(self, *args, user=None, **kwargs):

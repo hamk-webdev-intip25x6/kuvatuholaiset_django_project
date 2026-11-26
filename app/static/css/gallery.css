@@ -1563,6 +1563,7 @@ body {
 
 /* Upload Dropzone */
 .dropzone-area {
+  position: relative;
   border: 2px dashed var(--border-color);
   border-radius: 6px;
   padding: 32px 20px;
@@ -1575,6 +1576,28 @@ body {
   align-items: center;
   justify-content: center;
   gap: 8px;
+}
+
+.dropzone-area:focus-within {
+  border-color: var(--accent);
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.dropzone-area.has-error {
+  border-color: var(--danger);
+}
+
+.sr-only-file-input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
 }
 
 .dropzone-area.drag-over {

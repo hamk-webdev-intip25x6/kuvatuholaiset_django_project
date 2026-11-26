@@ -20,6 +20,7 @@ from .models import UserPreference, UserProfile
 from .rate_limit import is_rate_limited, record_rate_limit_hit, reset_rate_limit
 
 
+@require_http_methods(['GET', 'POST'])
 def register_view(request):
     if request.user.is_authenticated:
         return redirect('gallery:index')

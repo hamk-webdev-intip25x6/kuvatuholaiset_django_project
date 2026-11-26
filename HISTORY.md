@@ -301,3 +301,74 @@ This log provides a human-readable, chronological record of all changes, directi
 ### 3. Rationale & Architecture Decisions (Why It Was Done)
 - **Bottom-Up Folder Cleanup Before `user.delete()`:** Because `Folder.parent` uses `on_delete=models.PROTECT`, cleaning user folder subtrees bottom-up inside `transaction.atomic()` prior to `user.delete()` prevents `ProtectedError` on hard deletion while ensuring `Photo` and `UserProfile` `post_delete` signals remove all media files from storage.
 - **Pillow Re-Encoding & `protected_media_serve` Integration:** Never trusts client filenames or MIME types, strips metadata chunks by re-encoding avatars to JPEG, stores via Django's configured storage backend, and protects `/media/users/<id>/profile/...` behind the same $O(1)$ partition and DB ownership checks used by gallery photos.
+
+
+---
+
+## [2026-11-26] - Fix GIF Animation Delivery & Strengthen GIF Upload Security
+
+### 1. User Directive & Intent Reflection
+- **What the user asked:**
+  - Trace the full image pipeline to determine why uploaded GIFs did not animate and fix the issue without weakening upload security.
+  - Ensure accepted GIF uploads retain animation, static images remain unchanged, malformed or excessive GIFs are safely rejected, and tests cover multi-frame, single-frame, oversized, and malformed `.gif` uploads.
+
+### 2. Actions Taken (What Was Done)
+1. **Root Cause Identified:**
+   - Although `Photo.original_file` preserved the uploaded `.gif`, `image_processor.py` collapsed GIFs to frame 0 via `prepare_rgb_image()` (`.convert('RGB')`) and saved both `preview_image` and `thumbnail` as static JPEGs (`format='JPEG'`, `target_ext='.jpg'`), while `grid.html` (`data-preview-url`), `photo_detail_json` (`preview_url`), and `viewer.js` always served `photo.preview_image.url` instead of `photo.original_file.url`.
+2. **GIF Processing & Delivery Fix (`app/apps/gallery/services/image_processor.py`, `app/apps/gallery/views.py`, `app/templates/gallery/partials/grid.html`):**
+   - Added explicit `GIF` branch in `process_image_file()` validating format header (`detected_format == 'GIF'`), size (`MAX_GIF_BYTES = 25 MB`), dimensions (`MAX_GIF_DIMENSION = 4096`), frame count (`MAX_GIF_FRAMES = 500`), decoded pixel budget (`MAX_GIF_TOTAL_PIXELS = 150_000_000`), and full frame-by-frame integrity via `ImageSequence.Iterator` + `frame.load()`.
+   - Also enforced `detected_format == file_format` for static `JPEG`/`PNG` uploads.
+   - Kept grid thumbnails intentionally static JPEGs (`400x400`), set `preview_content = None` for GIFs, rewound `uploaded_file.seek(0)` before returning, and updated `grid.html` (`data-preview-url`) and `photo_detail_json` (`preview_url`) to serve `photo.original_file.url` (`Content-Type: image/gif`) for GIFs while keeping static image handling unchanged.
+3. **Automated Tests (`app/apps/gallery/tests/test_uploads.py`):**
+   - Added `GifAnimationAndSecurityTests` covering multi-frame GIF upload & animated serving (`n_frames == 3`, `Content-Type: image/gif`), single-frame GIF upload, oversized dimension/frame-count/byte-size animated GIF rejection, and malformed/disguised `.gif` rejection.
+
+### 3. Rationale & Architecture Decisions (Why It Was Done)
+- **Serve Original Animated GIF in Lightbox + Keep Static JPEG Thumbnails:** Preserves exact original frame timing, loop count, disposal methods, and transparency in the full-size viewer without rewriting `storage_service.py` thumbnail paths or inflating grid bandwidth with large animated GIF thumbnails.
+- **Frame-by-Frame Validation & Pixel Budget:** Protects server memory against decompression bombs or truncated streams hidden after frame 0 without weakening extension or header validation.
+
+
+---
+
+## [2026-11-26] - Fix Empty Upload Form Submission & Content Negotiation
+
+### 1. User Directive & Intent Reflection
+- **What the user asked:**
+  - Fix the upload modal behavior when submitting without selecting files so browsers prevent empty submission with an accessible inline error associated with the file input while keeping the user on the current page.
+  - Fix server-side validation and content negotiation so normal HTML form POSTs receive a rendered error/redirect with a Django message rather than raw JSON, while requests explicitly expecting JSON still receive a 400 JSON response, preserving CSRF protection and successful uploads.
+
+### 2. Actions Taken (What Was Done)
+1. **Server-Side Form & Content Negotiation (`app/apps/gallery/forms.py`, `app/apps/gallery/views.py`):**
+   - Fixed `MultipleFileField.clean()` so `required=True` rejects empty file lists (`[]`) cleanly and wired `PhotoUploadForm` into `photo_upload`.
+   - Fixed `_is_ajax_or_json` and `photo_upload` so normal `multipart/form-data` browser form submissions are NOT treated as JSON requests; empty HTML POSTs set `messages.error` and redirect back to the originating page/folder, while requests with `X-Requested-With: XMLHttpRequest` or `Accept: application/json` receive `JsonResponse({'success': False, 'error': ...}, status=400)`.
+2. **Client-Side Validation & Accessibility (`app/templates/gallery/partials/modals.html`, `app/static/css/gallery.css`, `app/static/js/gallery.js`):**
+   - Added `#upload-error` (`class="form-error-banner"`, `role="alert"`, `hidden`) inside `#upload-modal` and replaced `display: none` on `#upload-file-input` with `.sr-only-file-input` + `.dropzone-area:focus-within` / `.has-error` styling so `#upload-file-input` can receive keyboard focus and link to `#upload-error` via `aria-describedby` and `aria-invalid="true"`.
+   - Updated `initUploadForm()` and added `openUploadModal()` / `clearUploadError()` in `gallery.js` to block empty submissions with `e.preventDefault()`, display the inline alert, focus `#upload-file-input`, and keep the submit button enabled until valid files are selected.
+3. **Automated Tests (`app/apps/gallery/tests/test_uploads.py`):**
+   - Added `UploadValidationAndAuthTests` covering modal markup, empty normal HTML POST (redirect + Django message, no raw JSON), empty AJAX/`Accept: application/json` POST (400 JSON), successful upload, missing CSRF token rejection (`403`), and anonymous user redirect (`302`).
+
+### 3. Rationale & Architecture Decisions (Why It Was Done)
+- **Content Negotiation via Explicit JSON Signals:** Checking `'multipart/form-data' in request.content_type` caused standard HTML file-upload forms to receive raw JSON errors. Restricting JSON responses to `X-Requested-With: XMLHttpRequest`, `application/json` content-type, or `Accept: application/json` aligns with standard browser/fetch semantics.
+- **`.sr-only-file-input` Instead of `display: none`:** Browsers cannot focus `display: none` inputs; visually hiding the `<input type="file">` with screen-reader clipping allows native keyboard tabbing, `fileInput.focus()` on validation failure, and visible `:focus-within` feedback on the dropzone without nested interactive roles.
+
+
+---
+
+## [2026-11-26] - Security Audit of CSRF Handling, Session Cookies & Clickjacking
+
+### 1. User Directive & Intent Reflection
+- **What the user asked:**
+  - Audit CSRF configuration, `SESSION_COOKIE_HTTPONLY` vs `CSRF_COOKIE_HTTPONLY`, AJAX/fetch CSRF token retrieval, unsafe HTTP method handling, `@csrf_exempt` usage, template `csrf_token` coverage, `XFrameOptionsMiddleware` / `X_FRAME_OPTIONS`, and production `Secure` / `SameSite` cookie flags.
+  - Fix only confirmed defects, add security regression tests, and run `check`, `check --deploy`, and tests.
+
+### 2. Actions Taken (What Was Done)
+1. **Dynamic CSRF Token Helper (`app/static/js/gallery.js`, `app/static/js/viewer.js`):**
+   - Replaced stale script-load `const csrftoken = getCookie('csrftoken')` with `getCsrfToken()` (exposed on `window.getCsrfToken`), reading the `csrftoken` cookie dynamically at request time with a DOM fallback (`input[name="csrfmiddlewaretoken"]`), and updated all `fetch()` calls in `gallery.js` and `viewer.js` to call it.
+2. **Explicit Production Cookie Defaults & Safe-Method Hardening (`app/config/settings/production.py`, `app/apps/gallery/views.py`, `app/apps/accounts/views.py`):**
+   - Explicitly declared `CSRF_COOKIE_HTTPONLY = False` and `CSRF_COOKIE_SAMESITE = 'Lax'` in `production.py` alongside `SESSION_COOKIE_HTTPONLY = True` and `SESSION_COOKIE_SAMESITE = 'Lax'`.
+   - Added `@require_safe` to `photo_download` and `protected_media_serve` and `@require_http_methods(['GET', 'POST'])` to `register_view`.
+3. **Security Regression Tests (`app/apps/gallery/tests/test_security_audit.py`):**
+   - Added 5 regression tests covering middleware/cookie settings across dev & prod, `X-Frame-Options: DENY` headers, `HttpOnly` session cookies, CSRF `403` enforcement across `POST`/`PUT`/`PATCH`/`DELETE` on all mutating endpoints, `405` on unsafe methods to read-only/POST-only routes, and `csrfmiddlewaretoken` presence in all POST forms.
+
+### 3. Rationale & Architecture Decisions (Why It Was Done)
+- **Dynamic Request-Time CSRF Resolution:** Reading `getCookie('csrftoken')` (with DOM fallback) per request rather than caching a module-level constant avoids stale-token `403` failures after login/session rotation and cleanly supports both `CSRF_COOKIE_HTTPONLY = False` and DOM-token fallback.
+- **Explicit Safe-Method Decorators on Download/Media Views:** Complements `CsrfViewMiddleware` by ensuring read-only file-serving endpoints reject non-GET/HEAD requests with `405`.
