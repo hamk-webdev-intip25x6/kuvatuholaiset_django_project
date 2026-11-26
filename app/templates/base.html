@@ -1,6 +1,9 @@
 {% load static %}
 <!DOCTYPE html>
-<html lang="en" data-theme="dark">
+<html lang="en"
+      data-theme="{{ initial_theme|default:'dark' }}"
+      data-user-authenticated="{% if request.user.is_authenticated %}true{% else %}false{% endif %}"
+      data-theme-url="{% url 'theme_preference' %}">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=5.0">
@@ -10,8 +13,18 @@
   <script>
     // Inline theme initializer to prevent flash of unstyled theme
     (function() {
-      var saved = localStorage.getItem('sg_theme') || 'dark';
-      document.documentElement.setAttribute('data-theme', saved);
+      var root = document.documentElement;
+      var isAuth = root.getAttribute('data-user-authenticated') === 'true';
+      var valid = ['dark', 'light'];
+      var theme = isAuth
+        ? root.getAttribute('data-theme')
+        : localStorage.getItem('sg_theme');
+
+      if (!theme || valid.indexOf(theme) === -1) {
+        theme = 'dark';
+      }
+
+      root.setAttribute('data-theme', theme);
     })();
   </script>
   {% block extra_head %}{% endblock %}

@@ -162,3 +162,79 @@ This log provides a human-readable, chronological record of all changes, directi
 ### 3. Rationale & Architecture Decisions (Why It Was Done)
 - **Clean Separation of Repository Root vs. Application Root:** Isolating Django source, templates, and static assets under `app/` keeps the repository root clean for packaging, documentation, environment templates, and CI/CD or infrastructure files.
 - **Zero Behavior or Schema Drift:** Because `manage.py`, `wsgi.py`, `asgi.py`, and `config/settings/base.py` compute `BASE_DIR` relative to `__file__`, `BASE_DIR` and `APPS_DIR` automatically resolve to `app/` and `app/apps/`, preserving `config.settings`, `accounts`, and `gallery` module paths, URL routing, and migration history unchanged.
+
+
+---
+
+## [2026-11-26] - Per-User Colour Scheme Persistence (`dark`, `light`, `system`)
+
+### 1. User Directive & Intent Reflection
+- **What the user asked:**
+  - Persist the selected colour scheme (`dark`, `light`, or `system`) independently for each authenticated user in the database rather than relying solely on shared browser `localStorage`.
+  - Ensure User A's preference never affects User B, apply the saved preference immediately after login and on initial render without visual flashing, keep anonymous browser-local fallback isolated so it cannot overwrite an authenticated user's preference, validate updates with CSRF protection and authentication, and fall back safely to the default (`dark`) on invalid values.
+
+### 2. Actions Taken (What Was Done)
+1. **Per-User Preference Model & Migration (`app/apps/accounts/`):**
+   - Added `UserPreference` model in `app/apps/accounts/models.py` (`OneToOneField` to `AUTH_USER_MODEL`, `theme` choices `dark`/`light`/`system`, default `dark`, plus `normalize_theme` and `get_theme_for_user` safe fallback helpers).
+   - Registered `UserPreference` in `app/apps/accounts/admin.py`.
+   - Generated and applied `app/apps/accounts/migrations/0001_initial.py`.
+2. **Validated Endpoint & Context Processor:**
+   - Added `ThemePreferenceForm` in `app/apps/accounts/forms.py`.
+   - Added `@login_required` + `@require_POST` view `theme_preference_view` at `/accounts/theme/` (`name='theme_preference'`) in `app/apps/accounts/views.py` and `urls.py`.
+   - Added `accounts.context_processors.theme_preference` in `app/apps/accounts/context_processors.py` and registered it in `app/config/settings/base.py`.
+3. **Zero-Flash Templates, UI Controls & Isolated JS:**
+   - Updated `app/templates/base.html` to render `data-theme`, `data-theme-preference`, `data-user-authenticated`, and `data-theme-url` on `<html>`, with a synchronous `<head>` script resolving `dark`/`light`/`system` without reading `localStorage` when authenticated.
+   - Updated `app/templates/gallery/partials/header.html`, `app/templates/accounts/login.html`, `app/templates/accounts/register.html`, `app/static/css/gallery.css`, and `app/static/js/gallery.js` to support `dark`, `light`, and `system` selection across desktop, mobile drawer, and anonymous auth pages.
+4. **Tests:**
+   - Added 5 tests in `app/apps/accounts/tests.py` covering multi-user isolation, logout/login persistence, unauthorized and CSRF-protected updates, invalid value fallback, and anonymous fallback behavior.
+
+### 3. Rationale & Architecture Decisions (Why It Was Done)
+- **Server-Rendered Attributes + Synchronous `<head>` Script:** Rendering `data-theme` on `<html>` server-side prevents theme flash for `dark`/`light`, while resolving `system` synchronously in `<head>` via `matchMedia` avoids post-paint flashes.
+- **Strict Separation of Auth vs. Anonymous Storage:** When authenticated, neither `<head>` nor `gallery.js` reads or writes `localStorage.sg_theme`, guaranteeing anonymous browser-local choices never overwrite an authenticated user's persisted theme.
+
+
+---
+
+## [2026-11-26] - Restore Original Sun/Moon Theme Toggle UI (`dark` / `light` Only)
+
+### 1. User Directive & Intent Reflection
+- **What the user asked:**
+  - Revert the 3-way `dark` / `light` / `system` dropdown and extra buttons back to the original sun/moon icon toggle button (`#theme-toggle-btn` and `#mobile-theme-toggle-btn`) supporting only `dark` and `light` modes.
+  - Keep per-user database persistence so each user's selected theme is remembered across logins.
+
+### 2. Actions Taken (What Was Done)
+1. **Restricted `UserPreference` to `dark` / `light`:**
+   - Removed `system` mode from `app/apps/accounts/models.py` (`VALID_THEMES = {'dark', 'light'}`), simplified `app/apps/accounts/context_processors.py`, and regenerated `app/apps/accounts/migrations/0001_initial.py`.
+2. **Restored Original UI Markup & Styling:**
+   - Reverted `app/templates/gallery/partials/header.html`, `app/templates/accounts/login.html`, `app/templates/accounts/register.html`, and `app/static/css/gallery.css` back to the original sun/moon icon toggle buttons (`#theme-toggle-btn`, `#mobile-theme-toggle-btn`) with no dropdown or auth-page theme buttons.
+   - Updated `app/templates/base.html` and `app/static/js/gallery.js` so toggling the sun/moon icon switches between `dark` and `light` and persists via `POST /accounts/theme/` for authenticated users (and `localStorage` for anonymous users).
+3. **Updated Tests & Verified:**
+   - Updated `app/apps/accounts/tests.py` to test `dark`/`light` per-user persistence, rejection of `system`/invalid values, and preservation of the original icon buttons.
+
+### 3. Rationale & Architecture Decisions (Why It Was Done)
+- **UI Consistency:** Preserves the exact original studio header and mobile drawer toggle controls while retaining secure, isolated per-user theme persistence on the backend.
+
+
+---
+
+## [2026-11-26] - Add New Folder Button to Left Sidebar
+
+### 1. User Directive & Intent Reflection
+- **What the user asked:**
+  - Add an accessible New Folder button immediately above/in the left-hand folder list while preserving existing New Folder buttons (`#add-folder-btn`, `#mobile-add-folder-btn`).
+  - Reuse the existing folder-creation endpoint, form, and modal without introducing a second workflow.
+  - Ensure keyboard accessibility, visible focus states, auth/CSRF/validation protections, and UI-rendered validation errors (never raw JSON).
+
+### 2. Actions Taken (What Was Done)
+1. **Sidebar & Modal Markup (`app/templates/gallery/partials/`):**
+   - Updated `sidebar.html` to split the `FOLDERS` section header into a native `<button>` collapse toggle (`#folders-toggle-header`) and a sibling `#sidebar-add-folder-btn` (`NEW FOLDER`) button immediately above `#folders-list-container`.
+   - Updated `modals.html` to add `id="add-folder-form"` and an inline `#add-folder-error` alert banner (`role="alert"`) inside `#add-folder-modal`.
+2. **Focus Styles & Shared JS Workflow (`app/static/css/gallery.css`, `app/static/js/gallery.js`):**
+   - Added `.sidebar-add-folder-btn`, `.folders-header-toggle`, `.form-error-banner`, and `:focus-visible` outlines (`2px solid var(--accent)`).
+   - Extracted `openAddFolderModal()` in `gallery.js` so `#add-folder-btn`, `#mobile-add-folder-btn`, and `#sidebar-add-folder-btn` share one workflow, and wired `#add-folder-form` to display validation/duplicate errors in `#add-folder-error` and redirect to `/?folder=<id>` on success.
+3. **Automated Tests:**
+   - Added `app/apps/gallery/tests/test_folders.py` (5 tests) covering sidebar button visibility, preserved header/mobile buttons, anonymous access & CSRF enforcement, successful creation, invalid names rendered in UI rather than raw JSON, and per-user case-insensitive duplicate rules.
+
+### 3. Rationale & Architecture Decisions (Why It Was Done)
+- **Sibling `<button>` Elements Instead of Nested Interactive Controls:** Making the folder list toggle and New Folder action sibling buttons avoids nested interactive elements and prevents clicking New Folder from collapsing the folder list.
+- **Single Workflow Reuse:** Sharing `openAddFolderModal()` and `folder_create` avoids duplicate endpoints or forms while supporting both JS-enhanced inline modal error feedback and plain HTML form redirect-with-toast fallback.

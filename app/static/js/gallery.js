@@ -35,23 +35,61 @@ function getCookie(name) {
 const csrftoken = getCookie('csrftoken');
 
 /* ==========================================================================
-   Theme Management (Desktop & Mobile)
+   Theme Management (Desktop & Mobile with Per-User Persistence)
    ========================================================================== */
 function initTheme() {
+  const root = document.documentElement;
+  const VALID_THEMES = ['dark', 'light'];
   const themeToggleBtn = document.getElementById('theme-toggle-btn');
   const mobileThemeToggleBtn = document.getElementById('mobile-theme-toggle-btn');
   const themeIcon = document.getElementById('theme-icon');
   const mobileThemeIcon = document.getElementById('mobile-theme-icon');
   const mobileThemeLabel = document.getElementById('mobile-theme-label');
-  
-  const savedTheme = localStorage.getItem('sg_theme') || 'dark';
+  const isAuthenticated = root.getAttribute('data-user-authenticated') === 'true';
+  const themeUrl = root.getAttribute('data-theme-url') || '/accounts/theme/';
+
+  function normalizeTheme(value) {
+    if (typeof value === 'string') {
+      const normalized = value.trim().toLowerCase();
+      if (VALID_THEMES.includes(normalized)) {
+        return normalized;
+      }
+    }
+    return 'dark';
+  }
+
+  const savedTheme = isAuthenticated
+    ? normalizeTheme(root.getAttribute('data-theme'))
+    : normalizeTheme(localStorage.getItem('sg_theme'));
   applyTheme(savedTheme);
 
   const toggleHandler = () => {
-    const currentTheme = document.documentElement.getAttribute('data-theme') || 'dark';
+    const currentTheme = normalizeTheme(root.getAttribute('data-theme'));
     const nextTheme = currentTheme === 'dark' ? 'light' : 'dark';
     applyTheme(nextTheme);
-    localStorage.setItem('sg_theme', nextTheme);
+
+    if (isAuthenticated) {
+      fetch(themeUrl, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'X-CSRFToken': getCookie('csrftoken') || '',
+          'X-Requested-With': 'XMLHttpRequest',
+        },
+        body: JSON.stringify({ theme: nextTheme }),
+      })
+      .then(res => res.json().then(data => ({ ok: res.ok, data })))
+      .then(({ ok, data }) => {
+        if (!ok || !data.success) {
+          applyTheme((data && data.theme) ? data.theme : currentTheme);
+        }
+      })
+      .catch(() => {
+        applyTheme(currentTheme);
+      });
+    } else {
+      localStorage.setItem('sg_theme', nextTheme);
+    }
   };
 
   if (themeToggleBtn) {
@@ -63,18 +101,19 @@ function initTheme() {
   }
 
   function applyTheme(theme) {
-    document.documentElement.setAttribute('data-theme', theme);
+    const validTheme = normalizeTheme(theme);
+    root.setAttribute('data-theme', validTheme);
     const sunSvg = `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="5"></circle><line x1="12" y1="1" x2="12" y2="3"></line><line x1="12" y1="21" x2="12" y2="23"></line><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"></line><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"></line><line x1="1" y1="12" x2="3" y2="12"></line><line x1="21" y1="12" x2="23" y2="12"></line><line x1="4.22" y1="19.78" x2="5.64" y2="18.36"></line><line x1="18.36" y1="5.64" x2="19.78" y2="4.22"></line></svg>`;
     const moonSvg = `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path></svg>`;
 
     if (themeIcon) {
-      themeIcon.innerHTML = (theme === 'light') ? moonSvg : sunSvg;
+      themeIcon.innerHTML = (validTheme === 'light') ? moonSvg : sunSvg;
     }
     if (mobileThemeIcon) {
-      mobileThemeIcon.innerHTML = (theme === 'light') ? moonSvg : sunSvg;
+      mobileThemeIcon.innerHTML = (validTheme === 'light') ? moonSvg : sunSvg;
     }
     if (mobileThemeLabel) {
-      mobileThemeLabel.textContent = (theme === 'light') ? 'SWITCH TO DARK THEME' : 'SWITCH TO LIGHT THEME';
+      mobileThemeLabel.textContent = (validTheme === 'light') ? 'SWITCH TO DARK THEME' : 'SWITCH TO LIGHT THEME';
     }
   }
 }
@@ -142,6 +181,7 @@ function initSidebar() {
     foldersHeader.addEventListener('click', () => {
       const isCollapsed = foldersContainer.style.display === 'none';
       foldersContainer.style.display = isCollapsed ? 'flex' : 'none';
+      foldersHeader.setAttribute('aria-expanded', isCollapsed ? 'true' : 'false');
       if (foldersChevron) {
         foldersChevron.style.transform = isCollapsed ? 'rotate(0deg)' : 'rotate(-90deg)';
       }
@@ -223,12 +263,10 @@ function initMobileMenu() {
   }
 
   // Mobile Add Folder action
-  if (mobileAddFolderBtn && addFolderModal) {
+  if (mobileAddFolderBtn) {
     mobileAddFolderBtn.addEventListener('click', () => {
       closeMobileMenu();
-      addFolderModal.classList.add('show');
-      const input = document.getElementById('folder-name-input');
-      if (input) setTimeout(() => input.focus(), 50);
+      openAddFolderModal();
     });
   }
 
@@ -387,18 +425,43 @@ function initSearch() {
 /* ==========================================================================
    Modals Management
    ========================================================================== */
+function openAddFolderModal() {
+  const addFolderModal = document.getElementById('add-folder-modal');
+  const errorBanner = document.getElementById('add-folder-error');
+  const input = document.getElementById('folder-name-input');
+
+  if (!addFolderModal) return;
+  if (errorBanner) {
+    errorBanner.textContent = '';
+    errorBanner.hidden = true;
+  }
+  addFolderModal.classList.add('show');
+  if (input) {
+    setTimeout(() => input.focus(), 50);
+  }
+}
+
 function initModals() {
-  // Add Folder Modal
+  // Add Folder Modal (Header + Sidebar triggers)
   const addFolderBtn = document.getElementById('add-folder-btn');
+  const sidebarAddFolderBtn = document.getElementById('sidebar-add-folder-btn');
   const addFolderModal = document.getElementById('add-folder-modal');
   const addFolderClose = document.getElementById('add-folder-close');
   const addFolderCancel = document.getElementById('add-folder-cancel');
+  const sidebar = document.getElementById('app-sidebar');
+  const sidebarBackdrop = document.getElementById('sidebar-backdrop');
 
   if (addFolderBtn && addFolderModal) {
-    addFolderBtn.addEventListener('click', () => {
-      addFolderModal.classList.add('show');
-      const input = document.getElementById('folder-name-input');
-      if (input) setTimeout(() => input.focus(), 50);
+    addFolderBtn.addEventListener('click', openAddFolderModal);
+  }
+
+  if (sidebarAddFolderBtn && addFolderModal) {
+    sidebarAddFolderBtn.addEventListener('click', () => {
+      if (window.innerWidth <= 768 && sidebar) {
+        sidebar.classList.remove('open');
+        if (sidebarBackdrop) sidebarBackdrop.classList.remove('show');
+      }
+      openAddFolderModal();
     });
   }
 
@@ -435,6 +498,51 @@ function initModals() {
    Folder CRUD Actions
    ========================================================================== */
 function initFolderActions() {
+  // Add Folder Form (inline UI validation error + redirect on success)
+  const addFolderForm = document.getElementById('add-folder-form');
+  const addFolderError = document.getElementById('add-folder-error');
+  const folderNameInput = document.getElementById('folder-name-input');
+
+  if (addFolderForm) {
+    addFolderForm.addEventListener('submit', (e) => {
+      e.preventDefault();
+      if (addFolderError) {
+        addFolderError.textContent = '';
+        addFolderError.hidden = true;
+      }
+
+      fetch(addFolderForm.action, {
+        method: 'POST',
+        headers: {
+          'X-CSRFToken': getCookie('csrftoken') || '',
+          'X-Requested-With': 'XMLHttpRequest',
+        },
+        body: new FormData(addFolderForm),
+      })
+      .then(res => res.json().then(data => ({ ok: res.ok, data })))
+      .then(({ ok, data }) => {
+        if (ok && data && data.success) {
+          window.location = `/?folder=${encodeURIComponent(data.id)}`;
+        } else {
+          const message = (data && data.error) ? data.error : 'Please provide a valid folder name.';
+          if (addFolderError) {
+            addFolderError.textContent = message;
+            addFolderError.hidden = false;
+          }
+          if (folderNameInput) {
+            folderNameInput.focus();
+          }
+        }
+      })
+      .catch(() => {
+        if (addFolderError) {
+          addFolderError.textContent = 'Network error creating folder. Please try again.';
+          addFolderError.hidden = false;
+        }
+      });
+    });
+  }
+
   // Folder Delete Buttons
   const deleteBtns = document.querySelectorAll('.delete-folder-btn');
   deleteBtns.forEach(btn => {

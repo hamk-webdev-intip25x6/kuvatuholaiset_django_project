@@ -5,9 +5,10 @@
       <h3 class="modal-title" id="add-folder-title">CREATE NEW FOLDER</h3>
       <button type="button" class="modal-close-btn" id="add-folder-close">&times;</button>
     </div>
-    <form method="post" action="{% url 'gallery:folder_create' %}">
+    <form method="post" action="{% url 'gallery:folder_create' %}" id="add-folder-form">
       {% csrf_token %}
       <div class="modal-body">
+        <div id="add-folder-error" class="form-error-banner" role="alert" hidden></div>
         <div class="form-group">
           <label for="folder-name-input" class="form-label">FOLDER NAME</label>
           <input type="text" name="name" id="folder-name-input" class="form-input" placeholder="e.g. NEWCARPIX, Summer2026, Portraits" required autocomplete="off">
