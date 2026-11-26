@@ -1,5 +1,8 @@
 import os
-from django.db import models
+from collections import deque
+from django.db import models, transaction
+from django.db.models import F, Q
+from django.core.exceptions import ValidationError
 from django.contrib.auth.models import User
 from django.utils import timezone
 from django.db.models.signals import post_delete
@@ -12,17 +15,204 @@ from gallery.services.storage_service import (
 
 
 class Folder(models.Model):
+    MAX_DEPTH = 10
+
     owner = models.ForeignKey(User, on_delete=models.CASCADE, related_name='folders')
+    parent = models.ForeignKey(
+        'self',
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
+        related_name='children',
+    )
     name = models.CharField(max_length=255)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 
     class Meta:
-        unique_together = ('owner', 'name')
         ordering = ['name']
+        indexes = [
+            models.Index(fields=['owner', 'parent', 'name'], name='folder_owner_parent_name_idx'),
+        ]
+        constraints = [
+            models.CheckConstraint(
+                condition=Q(parent__isnull=True) | ~Q(parent=F('id')),
+                name='folder_prevent_self_parent',
+            ),
+            models.UniqueConstraint(
+                fields=['owner', 'name'],
+                condition=Q(parent__isnull=True),
+                name='unique_root_folder_name_per_owner',
+            ),
+            models.UniqueConstraint(
+                fields=['owner', 'parent', 'name'],
+                condition=Q(parent__isnull=False),
+                name='unique_child_folder_name_per_parent',
+            ),
+        ]
 
     def __str__(self):
         return f"{self.name} ({self.owner.username})"
+
+    def get_ancestors(self):
+        """Return ancestor folders ordered from root down to immediate parent."""
+        ancestors = []
+        visited = set()
+        if self.pk is not None:
+            visited.add(self.pk)
+        current_id = self.parent_id
+        steps = 0
+        while current_id is not None and steps < self.MAX_DEPTH + 2:
+            if current_id in visited:
+                break
+            visited.add(current_id)
+            parent_obj = Folder.objects.only('id', 'owner_id', 'parent_id', 'name').filter(pk=current_id).first()
+            if parent_obj is None:
+                break
+            ancestors.append(parent_obj)
+            current_id = parent_obj.parent_id
+            steps += 1
+        ancestors.reverse()
+        return ancestors
+
+    def get_depth(self):
+        """Return 0-based nesting depth (0 for top-level folders)."""
+        return len(self.get_ancestors())
+
+    def _max_descendant_offset(self):
+        """Return maximum number of levels below this folder using bounded BFS."""
+        if self.pk is None:
+            return 0
+        visited = {self.pk}
+        frontier = [self.pk]
+        levels = 0
+        while frontier and levels < self.MAX_DEPTH + 1:
+            child_ids = list(
+                Folder.objects.filter(parent_id__in=frontier, owner_id=self.owner_id)
+                .values_list('id', flat=True)
+            )
+            next_frontier = []
+            for cid in child_ids:
+                if cid not in visited:
+                    visited.add(cid)
+                    next_frontier.append(cid)
+            if not next_frontier:
+                break
+            levels += 1
+            frontier = next_frontier
+        return levels
+
+    def validate_hierarchy(self):
+        """Enforce same-owner parent, no self-parenting, no cycles, and max depth."""
+        if not self.parent_id:
+            return
+
+        if self.pk is not None and self.parent_id == self.pk:
+            raise ValidationError({'parent': 'A folder cannot be its own parent.'})
+
+        parent_obj = Folder.objects.only('id', 'owner_id', 'parent_id').filter(pk=self.parent_id).first()
+        if parent_obj is None:
+            raise ValidationError({'parent': 'Selected parent folder does not exist.'})
+
+        if self.owner_id is not None and parent_obj.owner_id != self.owner_id:
+            raise ValidationError({'parent': 'Parent and child folders must belong to the same user.'})
+
+        visited = set()
+        if self.pk is not None:
+            visited.add(self.pk)
+
+        current = parent_obj
+        ancestor_count = 0
+        while current is not None:
+            if current.pk in visited:
+                raise ValidationError({'parent': 'Circular folder ancestry is not allowed.'})
+            if self.owner_id is not None and current.owner_id != self.owner_id:
+                raise ValidationError({'parent': 'Parent and child folders must belong to the same user.'})
+            visited.add(current.pk)
+            ancestor_count += 1
+            if ancestor_count >= self.MAX_DEPTH:
+                raise ValidationError({'parent': f'Maximum folder nesting depth ({self.MAX_DEPTH}) exceeded.'})
+            if current.parent_id is None:
+                break
+            current = Folder.objects.only('id', 'owner_id', 'parent_id').filter(pk=current.parent_id).first()
+
+        if self.pk is not None:
+            descendant_offset = self._max_descendant_offset()
+            if ancestor_count + descendant_offset >= self.MAX_DEPTH:
+                raise ValidationError({'parent': f'Maximum folder nesting depth ({self.MAX_DEPTH}) exceeded.'})
+
+    def clean(self):
+        super().clean()
+        self.name = (self.name or '').strip()
+        if not self.name:
+            raise ValidationError({'name': 'Folder name cannot be empty.'})
+
+        self.validate_hierarchy()
+
+        if self.owner_id is not None:
+            dup_qs = Folder.objects.filter(
+                owner_id=self.owner_id,
+                parent_id=self.parent_id,
+                name__iexact=self.name,
+            )
+            if self.pk is not None:
+                dup_qs = dup_qs.exclude(pk=self.pk)
+            if dup_qs.exists():
+                raise ValidationError({'name': f"Folder '{self.name}' already exists."})
+
+    def save(self, *args, **kwargs):
+        update_fields = kwargs.get('update_fields')
+        should_validate_hierarchy = (
+            update_fields is None
+            or any(f in update_fields for f in ('parent', 'parent_id', 'owner', 'owner_id'))
+        )
+        if should_validate_hierarchy:
+            self.validate_hierarchy()
+        super().save(*args, **kwargs)
+
+    def is_empty(self):
+        """Return True only if the folder has neither direct photos nor child folders."""
+        return not self.photos.exists() and not self.children.exists()
+
+    def get_subtree_folder_ids(self):
+        """Return BFS-ordered folder IDs starting with self.id (bounded against cycles)."""
+        if self.pk is None:
+            return []
+        ordered_ids = [self.pk]
+        visited = {self.pk}
+        queue = deque([self.pk])
+        while queue:
+            batch = []
+            while queue:
+                batch.append(queue.popleft())
+            child_ids = list(
+                Folder.objects.filter(parent_id__in=batch, owner_id=self.owner_id)
+                .values_list('id', flat=True)
+            )
+            for cid in child_ids:
+                if cid not in visited:
+                    visited.add(cid)
+                    ordered_ids.append(cid)
+                    queue.append(cid)
+        return ordered_ids
+
+    def get_subtree_counts(self):
+        """Return (descendant_folder_count, total_photo_count) for this folder subtree."""
+        folder_ids = self.get_subtree_folder_ids()
+        descendant_count = max(0, len(folder_ids) - 1)
+        photo_count = Photo.objects.filter(owner_id=self.owner_id, folder_id__in=folder_ids).count()
+        return descendant_count, photo_count
+
+    def delete_subtree(self):
+        """Safely delete this folder and all descendant folders & photos bottom-up."""
+        folder_ids = self.get_subtree_folder_ids()
+        with transaction.atomic():
+            folders_by_id = Folder.objects.in_bulk(folder_ids)
+            for fid in reversed(folder_ids):
+                folder_obj = folders_by_id.get(fid)
+                if folder_obj is not None:
+                    folder_obj.delete()
+        return len(folder_ids)
 
 
 class Tag(models.Model):

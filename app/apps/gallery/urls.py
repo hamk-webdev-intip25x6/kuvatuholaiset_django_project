@@ -6,6 +6,7 @@ app_name = 'gallery'
 urlpatterns = [
     path('', views.index_view, name='index'),
     path('folder/create/', views.folder_create, name='folder_create'),
+    path('folder/<int:pk>/update/', views.folder_update, name='folder_update'),
     path('folder/<int:pk>/delete/', views.folder_delete, name='folder_delete'),
     path('upload/', views.photo_upload, name='photo_upload'),
     path('photo/<int:pk>/data/', views.photo_detail_json, name='photo_detail_json'),
@@ -16,6 +17,7 @@ urlpatterns = [
 
     # Optional alias prefix for /gallery/ paths
     path('gallery/folder/create/', views.folder_create),
+    path('gallery/folder/<int:pk>/update/', views.folder_update),
     path('gallery/folder/<int:pk>/delete/', views.folder_delete),
     path('gallery/upload/', views.photo_upload),
     path('gallery/photo/<int:pk>/data/', views.photo_detail_json),

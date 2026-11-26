@@ -1,0 +1,373 @@
+import io
+import json
+import os
+import re
+import tempfile
+from django.contrib.auth.models import User
+from django.core.exceptions import ValidationError
+from django.core.files.uploadedfile import SimpleUploadedFile
+from django.db import IntegrityError, transaction
+from django.db.models.deletion import ProtectedError
+from django.test import Client, TestCase, override_settings
+from django.urls import reverse
+from PIL import Image
+
+from gallery.forms import FolderForm
+from gallery.models import Folder, Photo
+from gallery.services.folder_tree import build_folder_tree
+
+
+class FolderHierarchyModelAndValidationTests(TestCase):
+    def setUp(self):
+        self.user_a = User.objects.create_user(username='alice', password='Password123!')
+        self.user_b = User.objects.create_user(username='bob', password='Password123!')
+
+    def test_create_top_level_and_multi_level_child_folders(self):
+        root = Folder.objects.create(owner=self.user_a, name='Trips')
+        year = Folder.objects.create(owner=self.user_a, name='2026', parent=root)
+        city = Folder.objects.create(owner=self.user_a, name='Tokyo', parent=year)
+        day = Folder.objects.create(owner=self.user_a, name='Day1', parent=city)
+
+        self.assertIsNone(root.parent)
+        self.assertEqual(root.get_depth(), 0)
+        self.assertEqual(year.get_depth(), 1)
+        self.assertEqual(city.get_depth(), 2)
+        self.assertEqual(day.get_depth(), 3)
+        self.assertEqual([f.id for f in day.get_ancestors()], [root.id, year.id, city.id])
+        self.assertEqual(list(root.children.all()), [year])
+
+    def test_same_name_allowed_under_different_parents_but_blocked_among_siblings(self):
+        p1 = Folder.objects.create(owner=self.user_a, name='2025')
+        p2 = Folder.objects.create(owner=self.user_a, name='2026')
+        c1 = Folder.objects.create(owner=self.user_a, name='Raw', parent=p1)
+        c2 = Folder.objects.create(owner=self.user_a, name='Raw', parent=p2)
+        self.assertNotEqual(c1.id, c2.id)
+
+        # Duplicate sibling under the same parent fails clean() and DB unique constraint
+        dup = Folder(owner=self.user_a, name='raw', parent=p1)
+        with self.assertRaises(ValidationError):
+            dup.full_clean()
+
+        with self.assertRaises(IntegrityError):
+            with transaction.atomic():
+                Folder.objects.create(owner=self.user_a, name='Raw', parent=p1)
+
+        # Duplicate top-level folder (NULL parent) fails DB unique constraint too
+        with self.assertRaises(IntegrityError):
+            with transaction.atomic():
+                Folder.objects.create(owner=self.user_a, name='2025', parent=None)
+
+    def test_cross_user_parent_assignment_blocked(self):
+        folder_a = Folder.objects.create(owner=self.user_a, name='AliceRoot')
+
+        # Model create/save & clean block cross-user parent
+        with self.assertRaises(ValidationError):
+            Folder.objects.create(owner=self.user_b, name='BobChild', parent=folder_a)
+
+        bad_child = Folder(owner=self.user_b, name='BobChild', parent=folder_a)
+        with self.assertRaises(ValidationError):
+            bad_child.full_clean()
+
+        # Form blocks cross-user parent
+        form = FolderForm(
+            data={'name': 'BobChild', 'parent': folder_a.id},
+            user=self.user_b,
+        )
+        self.assertFalse(form.is_valid())
+        self.assertIn('parent', form.errors)
+
+    def test_self_parenting_blocked_at_model_form_and_db_levels(self):
+        folder = Folder.objects.create(owner=self.user_a, name='SelfRef')
+
+        folder.parent = folder
+        with self.assertRaises(ValidationError):
+            folder.full_clean()
+        with self.assertRaises(ValidationError):
+            folder.save()
+
+        folder.refresh_from_db()
+        self.assertIsNone(folder.parent)
+
+        # Form rejects self-parenting
+        form = FolderForm(
+            data={'name': 'SelfRef', 'parent': folder.id},
+            instance=folder,
+            user=self.user_a,
+        )
+        self.assertFalse(form.is_valid())
+        self.assertIn('parent', form.errors)
+
+        # Database CHECK constraint rejects direct SQL UPDATE self-parenting
+        with self.assertRaises(IntegrityError):
+            with transaction.atomic():
+                Folder.objects.filter(pk=folder.pk).update(parent=folder.pk)
+
+    def test_circular_ancestry_blocked_at_every_depth(self):
+        a = Folder.objects.create(owner=self.user_a, name='A')
+        b = Folder.objects.create(owner=self.user_a, name='B', parent=a)
+        c = Folder.objects.create(owner=self.user_a, name='C', parent=b)
+        d = Folder.objects.create(owner=self.user_a, name='D', parent=c)
+
+        # 2-node cycle: A -> B -> A
+        a.parent = b
+        with self.assertRaises(ValidationError):
+            a.full_clean()
+        with self.assertRaises(ValidationError):
+            a.save()
+
+        # Deep cycle: A -> B -> C -> D -> A
+        a.refresh_from_db()
+        a.parent = d
+        with self.assertRaises(ValidationError):
+            a.full_clean()
+        with self.assertRaises(ValidationError):
+            a.save()
+
+        # Mid-tree cycle: B -> C -> D -> B
+        b.parent = d
+        with self.assertRaises(ValidationError):
+            b.full_clean()
+
+        # Form excludes descendants and blocks forged descendant parent
+        a.refresh_from_db()
+        form = FolderForm(
+            data={'name': 'A', 'parent': d.id},
+            instance=a,
+            user=self.user_a,
+        )
+        self.assertFalse(form.is_valid())
+        self.assertIn('parent', form.errors)
+
+    def test_max_depth_limit_enforced_and_tree_builder_is_bounded(self):
+        parent = None
+        created = []
+        for level in range(Folder.MAX_DEPTH):
+            f = Folder.objects.create(owner=self.user_a, name=f'L{level}', parent=parent)
+            created.append(f)
+            parent = f
+
+        # Exceeding MAX_DEPTH fails
+        with self.assertRaises(ValidationError):
+            Folder.objects.create(owner=self.user_a, name='TooDeep', parent=parent)
+
+        # Bounded tree builder respects max_folders and keeps active folder ancestors visible
+        deepest = created[-1]
+        tree_data = build_folder_tree(self.user_a, active_folder=deepest, max_folders=3)
+        self.assertTrue(tree_data['truncated'])
+        self.assertEqual(tree_data['total_count'], Folder.MAX_DEPTH)
+        option_ids = [o['id'] for o in tree_data['options']]
+        for ancestor in created:
+            self.assertIn(ancestor.id, option_ids)
+
+
+class FolderHierarchyViewAndDeletionTests(TestCase):
+    def setUp(self):
+        self.user_a = User.objects.create_user(username='alice', password='Password123!')
+        self.user_b = User.objects.create_user(username='bob', password='Password123!')
+        self.client_a = Client()
+        self.client_b = Client()
+        self.assertTrue(self.client_a.login(username='alice', password='Password123!'))
+        self.assertTrue(self.client_b.login(username='bob', password='Password123!'))
+        self.index_url = reverse('gallery:index')
+        self.create_url = reverse('gallery:folder_create')
+
+    def _create_photo(self, owner, folder, filename='sample.jpg'):
+        img = Image.new('RGB', (40, 40), color='red')
+        buf = io.BytesIO()
+        img.save(buf, format='JPEG')
+        buf.seek(0)
+        uploaded = SimpleUploadedFile(filename, buf.read(), content_type='image/jpeg')
+        return Photo.objects.create(
+            owner=owner,
+            folder=folder,
+            original_file=uploaded,
+            original_filename=filename,
+            file_format='JPEG',
+            file_size=128,
+            width=40,
+            height=40,
+        )
+
+    def test_create_top_level_and_child_folders_via_views(self):
+        resp_root = self.client_a.post(
+            self.create_url,
+            {'name': 'Projects'},
+            HTTP_X_REQUESTED_WITH='XMLHttpRequest',
+        )
+        self.assertEqual(resp_root.status_code, 200)
+        root_id = resp_root.json()['id']
+        self.assertIsNone(resp_root.json()['parent_id'])
+
+        resp_child = self.client_a.post(
+            self.create_url,
+            {'name': 'Studio', 'parent': root_id},
+            HTTP_X_REQUESTED_WITH='XMLHttpRequest',
+        )
+        self.assertEqual(resp_child.status_code, 200)
+        child_data = resp_child.json()
+        self.assertEqual(child_data['parent_id'], root_id)
+
+        child = Folder.objects.get(id=child_data['id'], owner=self.user_a)
+        self.assertEqual(child.parent_id, root_id)
+
+    def test_expansion_rendering_and_selected_folder_states(self):
+        root = Folder.objects.create(owner=self.user_a, name='Travel')
+        sub = Folder.objects.create(owner=self.user_a, name='Europe', parent=root)
+        leaf = Folder.objects.create(owner=self.user_a, name='Finland', parent=sub)
+        sibling = Folder.objects.create(owner=self.user_a, name='OtherRoot')
+        Folder.objects.create(owner=self.user_a, name='OtherChild', parent=sibling)
+
+        # Default view: parents with children render collapsed (aria-expanded="false")
+        resp_default = self.client_a.get(self.index_url)
+        self.assertEqual(resp_default.status_code, 200)
+        self.assertContains(resp_default, 'role="tree"')
+        self.assertContains(resp_default, 'role="treeitem"')
+        self.assertContains(resp_default, 'role="group"')
+        self.assertContains(resp_default, f'aria-controls="folder-children-{root.id}"')
+        self.assertContains(resp_default, 'aria-expanded="false"')
+
+        # Selecting leaf auto-expands its ancestor chain and marks leaf active/selected
+        resp_leaf = self.client_a.get(f"{self.index_url}?folder={leaf.id}")
+        self.assertEqual(resp_leaf.status_code, 200)
+        html = resp_leaf.content.decode('utf-8')
+        self.assertRegex(
+            html,
+            rf'<button[^>]*class="folder-toggle-btn[^"]*"[^>]*data-folder-id="{root.id}"[^>]*aria-expanded="true"',
+        )
+        self.assertRegex(
+            html,
+            rf'<button[^>]*class="folder-toggle-btn[^"]*"[^>]*data-folder-id="{sub.id}"[^>]*aria-expanded="true"',
+        )
+        self.assertRegex(
+            html,
+            rf'<button[^>]*class="folder-toggle-btn[^"]*"[^>]*data-folder-id="{sibling.id}"[^>]*aria-expanded="false"',
+        )
+        self.assertRegex(
+            html,
+            rf'<li[^>]*aria-selected="true"[^>]*data-folder-id="{leaf.id}"',
+        )
+        self.assertRegex(
+            html,
+            rf'<a[^>]*href="{re.escape(self.index_url)}\?folder={leaf.id}"[^>]*aria-current="page"',
+        )
+        self.assertContains(resp_leaf, 'TRAVEL')
+        self.assertContains(resp_leaf, 'EUROPE')
+        self.assertContains(resp_leaf, 'FINLAND')
+
+    def test_safe_deletion_behavior_empty_nonempty_and_recursive(self):
+        with tempfile.TemporaryDirectory() as tmp_media:
+            with override_settings(MEDIA_ROOT=tmp_media):
+                empty_folder = Folder.objects.create(owner=self.user_a, name='Empty')
+                parent = Folder.objects.create(owner=self.user_a, name='Parent')
+                child = Folder.objects.create(owner=self.user_a, name='Child', parent=parent)
+                grandchild = Folder.objects.create(owner=self.user_a, name='Grandchild', parent=child)
+                photo = self._create_photo(self.user_a, grandchild, 'deep.jpg')
+                photo_path = photo.original_file.path
+                self.assertTrue(os.path.isfile(photo_path))
+
+                # 1. Empty folder deletes without confirm_recursive
+                resp_empty = self.client_a.post(
+                    reverse('gallery:folder_delete', kwargs={'pk': empty_folder.id}),
+                    HTTP_X_REQUESTED_WITH='XMLHttpRequest',
+                )
+                self.assertEqual(resp_empty.status_code, 200)
+                self.assertFalse(Folder.objects.filter(id=empty_folder.id).exists())
+
+                # 2. Raw ORM delete on parent with children is blocked by PROTECT
+                with self.assertRaises(ProtectedError):
+                    parent.delete()
+
+                # 3. HTTP delete on non-empty folder without confirm_recursive is refused (409)
+                resp_refused = self.client_a.post(
+                    reverse('gallery:folder_delete', kwargs={'pk': parent.id}),
+                    HTTP_X_REQUESTED_WITH='XMLHttpRequest',
+                )
+                self.assertEqual(resp_refused.status_code, 409)
+                payload = resp_refused.json()
+                self.assertFalse(payload['success'])
+                self.assertTrue(payload['requires_confirmation'])
+                self.assertEqual(payload['child_folder_count'], 2)
+                self.assertEqual(payload['photo_count'], 1)
+                self.assertTrue(Folder.objects.filter(id=parent.id).exists())
+                self.assertTrue(Photo.objects.filter(id=photo.id).exists())
+
+                # 4. Non-empty folder with single direct photo also requires confirm_recursive
+                resp_grand_refused = self.client_a.post(
+                    reverse('gallery:folder_delete', kwargs={'pk': grandchild.id}),
+                    follow=True,
+                )
+                self.assertEqual(resp_grand_refused.status_code, 200)
+                self.assertContains(resp_grand_refused, 'is not empty')
+                self.assertTrue(Folder.objects.filter(id=grandchild.id).exists())
+
+                # 5. Explicit confirm_recursive deletes entire subtree, photos, and disk files
+                resp_confirmed = self.client_a.post(
+                    reverse('gallery:folder_delete', kwargs={'pk': parent.id}),
+                    data=json.dumps({'confirm_recursive': True}),
+                    content_type='application/json',
+                    HTTP_X_REQUESTED_WITH='XMLHttpRequest',
+                )
+                self.assertEqual(resp_confirmed.status_code, 200)
+                self.assertTrue(resp_confirmed.json()['success'])
+                self.assertEqual(resp_confirmed.json()['deleted_folders'], 3)
+                self.assertFalse(Folder.objects.filter(id__in=[parent.id, child.id, grandchild.id]).exists())
+                self.assertFalse(Photo.objects.filter(id=photo.id).exists())
+                self.assertFalse(os.path.isfile(photo_path))
+
+    def test_authorization_and_cross_user_isolation_for_hierarchy_endpoints(self):
+        alice_root = Folder.objects.create(owner=self.user_a, name='AliceSecret')
+        alice_child = Folder.objects.create(owner=self.user_a, name='AliceChild', parent=alice_root)
+
+        # Anonymous user redirected to login
+        anon = Client()
+        for url in [
+            self.index_url,
+            self.create_url,
+            reverse('gallery:folder_update', kwargs={'pk': alice_root.id}),
+            reverse('gallery:folder_delete', kwargs={'pk': alice_root.id}),
+        ]:
+            resp = anon.post(url, {'name': 'X'}) if url != self.index_url else anon.get(url)
+            self.assertEqual(resp.status_code, 302)
+
+        # Bob cannot view Alice's folder
+        resp_view = self.client_b.get(f"{self.index_url}?folder={alice_child.id}")
+        self.assertEqual(resp_view.status_code, 404)
+
+        # Bob cannot create a subfolder under Alice's folder
+        resp_create = self.client_b.post(
+            self.create_url,
+            {'name': 'Hijack', 'parent': alice_root.id},
+            HTTP_X_REQUESTED_WITH='XMLHttpRequest',
+        )
+        self.assertEqual(resp_create.status_code, 400)
+        self.assertFalse(Folder.objects.filter(owner=self.user_b, name='Hijack').exists())
+
+        # Bob cannot update/reparent Alice's folder
+        resp_upd = self.client_b.post(
+            reverse('gallery:folder_update', kwargs={'pk': alice_child.id}),
+            {'name': 'Hacked', 'parent': ''},
+            HTTP_X_REQUESTED_WITH='XMLHttpRequest',
+        )
+        self.assertEqual(resp_upd.status_code, 404)
+        alice_child.refresh_from_db()
+        self.assertEqual(alice_child.name, 'AliceChild')
+        self.assertEqual(alice_child.parent_id, alice_root.id)
+
+        # Bob cannot delete Alice's folder (even with confirm_recursive=True)
+        resp_del = self.client_b.post(
+            reverse('gallery:folder_delete', kwargs={'pk': alice_root.id}),
+            {'confirm_recursive': 'true'},
+            HTTP_X_REQUESTED_WITH='XMLHttpRequest',
+        )
+        self.assertEqual(resp_del.status_code, 404)
+        self.assertTrue(Folder.objects.filter(id=alice_root.id).exists())
+
+        # Alice cannot create a cycle via folder_update endpoint
+        resp_cycle = self.client_a.post(
+            reverse('gallery:folder_update', kwargs={'pk': alice_root.id}),
+            {'name': 'AliceSecret', 'parent': alice_child.id},
+            HTTP_X_REQUESTED_WITH='XMLHttpRequest',
+        )
+        self.assertEqual(resp_cycle.status_code, 400)
+        alice_root.refresh_from_db()
+        self.assertIsNone(alice_root.parent_id)

@@ -31,9 +31,16 @@ class PhotoUploadForm(forms.Form):
 
 
 class FolderForm(forms.ModelForm):
+    parent = forms.ModelChoiceField(
+        queryset=Folder.objects.none(),
+        required=False,
+        empty_label='None (Top-level folder)',
+        widget=forms.Select(attrs={'class': 'form-select'}),
+    )
+
     class Meta:
         model = Folder
-        fields = ['name']
+        fields = ['name', 'parent']
         widgets = {
             'name': forms.TextInput(attrs={
                 'class': 'form-input',
@@ -41,6 +48,36 @@ class FolderForm(forms.ModelForm):
                 'autocomplete': 'off',
             })
         }
+
+    def __init__(self, *args, user=None, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.user = user
+        if user is not None:
+            qs = Folder.objects.filter(owner=user).order_by('name')
+            if self.instance and self.instance.pk:
+                qs = qs.exclude(id__in=self.instance.get_subtree_folder_ids())
+            self.fields['parent'].queryset = qs
+            if not self.instance.owner_id:
+                self.instance.owner = user
+        else:
+            self.fields['parent'].queryset = Folder.objects.none()
+
+    def clean_name(self):
+        name = (self.cleaned_data.get('name') or '').strip()
+        if not name:
+            raise forms.ValidationError('Folder name cannot be empty.')
+        return name
+
+    def clean_parent(self):
+        parent = self.cleaned_data.get('parent')
+        if parent is None:
+            return None
+        owner_id = self.user.id if self.user is not None else self.instance.owner_id
+        if owner_id is not None and parent.owner_id != owner_id:
+            raise forms.ValidationError('Parent and child folders must belong to the same user.')
+        if self.instance and self.instance.pk and parent.id == self.instance.pk:
+            raise forms.ValidationError('A folder cannot be its own parent.')
+        return parent
 
 
 class PhotoUpdateForm(forms.ModelForm):

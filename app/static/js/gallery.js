@@ -166,7 +166,7 @@ function initSidebar() {
 
   // Close mobile sidebar drawer when navigating to a folder or all-media
   if (sidebar) {
-    const sidebarNavLinks = sidebar.querySelectorAll('.sidebar-link, .folder-item');
+    const sidebarNavLinks = sidebar.querySelectorAll('.sidebar-link, .folder-item-left');
     sidebarNavLinks.forEach(link => {
       link.addEventListener('click', () => {
         if (window.innerWidth <= 768) {
@@ -176,6 +176,8 @@ function initSidebar() {
       });
     });
   }
+
+  initFolderTree();
 
   if (foldersHeader && foldersContainer) {
     foldersHeader.addEventListener('click', () => {
@@ -187,6 +189,148 @@ function initSidebar() {
       }
     });
   }
+}
+
+/* ==========================================================================
+   Folder Tree Expansion & Keyboard Navigation
+   ========================================================================== */
+function initFolderTree() {
+  const tree = document.getElementById('folders-tree');
+  if (!tree) return;
+
+  const STORAGE_KEY = 'sg_expanded_folders';
+  let storedExpanded = new Set();
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (Array.isArray(parsed)) {
+        storedExpanded = new Set(parsed.map(String));
+      }
+    }
+  } catch (e) {
+    storedExpanded = new Set();
+  }
+
+  function saveExpandedState() {
+    const expandedIds = [];
+    tree.querySelectorAll('.folder-toggle-btn[aria-expanded="true"]').forEach(btn => {
+      const fid = btn.getAttribute('data-folder-id');
+      if (fid) expandedIds.push(fid);
+    });
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(expandedIds));
+    } catch (e) {
+      // Ignore storage quota/privacy mode errors
+    }
+  }
+
+  function setNodeExpanded(node, expanded, persist = true) {
+    if (!node) return;
+    const toggleBtn = node.querySelector(':scope > .folder-item > .folder-toggle-btn');
+    const childGroup = node.querySelector(':scope > .folder-tree-children');
+    if (!toggleBtn || !childGroup) return;
+
+    const val = expanded ? 'true' : 'false';
+    toggleBtn.setAttribute('aria-expanded', val);
+    toggleBtn.classList.toggle('expanded', expanded);
+    node.setAttribute('aria-expanded', val);
+    childGroup.hidden = !expanded;
+    if (persist) saveExpandedState();
+  }
+
+  // Restore saved expanded nodes without collapsing server-expanded active ancestor paths
+  tree.querySelectorAll('.folder-tree-node').forEach(node => {
+    const fid = node.getAttribute('data-folder-id');
+    const toggleBtn = node.querySelector(':scope > .folder-item > .folder-toggle-btn');
+    if (toggleBtn && fid && storedExpanded.has(fid)) {
+      setNodeExpanded(node, true, false);
+    }
+  });
+
+  tree.querySelectorAll('.folder-toggle-btn').forEach(btn => {
+    btn.addEventListener('click', (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      const node = btn.closest('.folder-tree-node');
+      const isExpanded = btn.getAttribute('aria-expanded') === 'true';
+      setNodeExpanded(node, !isExpanded, true);
+    });
+  });
+
+  function getVisibleLinks() {
+    const links = [];
+    tree.querySelectorAll('.folder-item-left').forEach(link => {
+      const node = link.closest('.folder-tree-node');
+      if (!node) return;
+      let ancestorGroup = node.parentElement;
+      let hidden = false;
+      while (ancestorGroup && ancestorGroup !== tree) {
+        if (ancestorGroup.classList.contains('folder-tree-children') && ancestorGroup.hidden) {
+          hidden = true;
+          break;
+        }
+        ancestorGroup = ancestorGroup.parentElement;
+      }
+      if (!hidden) {
+        links.push(link);
+      }
+    });
+    return links;
+  }
+
+  tree.addEventListener('keydown', (e) => {
+    const target = e.target;
+    const node = target.closest('.folder-tree-node');
+    if (!node) return;
+
+    const isToggleBtn = target.classList.contains('folder-toggle-btn');
+    const isLink = target.classList.contains('folder-item-left');
+    if (!isToggleBtn && !isLink) return;
+
+    const toggleBtn = node.querySelector(':scope > .folder-item > .folder-toggle-btn');
+    const hasChildren = Boolean(toggleBtn);
+    const isExpanded = hasChildren && toggleBtn.getAttribute('aria-expanded') === 'true';
+
+    if (e.key === 'ArrowRight') {
+      e.preventDefault();
+      if (hasChildren && !isExpanded) {
+        setNodeExpanded(node, true, true);
+      } else if (hasChildren && isExpanded) {
+        const firstChildLink = node.querySelector(':scope > .folder-tree-children > .folder-tree-node > .folder-item > .folder-item-left');
+        if (firstChildLink) firstChildLink.focus();
+      }
+    } else if (e.key === 'ArrowLeft') {
+      e.preventDefault();
+      if (hasChildren && isExpanded) {
+        setNodeExpanded(node, false, true);
+      } else {
+        const parentGroup = node.parentElement;
+        if (parentGroup && parentGroup.classList.contains('folder-tree-children')) {
+          const parentNode = parentGroup.closest('.folder-tree-node');
+          const parentLink = parentNode && parentNode.querySelector(':scope > .folder-item > .folder-item-left');
+          if (parentLink) parentLink.focus();
+        }
+      }
+    } else if (e.key === 'ArrowDown' || e.key === 'ArrowUp' || e.key === 'Home' || e.key === 'End') {
+      const visibleLinks = getVisibleLinks();
+      if (!visibleLinks.length) return;
+      e.preventDefault();
+      const currentLink = node.querySelector(':scope > .folder-item > .folder-item-left');
+      const idx = visibleLinks.indexOf(currentLink);
+      if (e.key === 'Home') {
+        visibleLinks[0].focus();
+      } else if (e.key === 'End') {
+        visibleLinks[visibleLinks.length - 1].focus();
+      } else if (e.key === 'ArrowDown') {
+        const next = idx >= 0 && idx + 1 < visibleLinks.length ? visibleLinks[idx + 1] : visibleLinks[0];
+        next.focus();
+      } else if (e.key === 'ArrowUp') {
+        const prev = idx > 0 ? visibleLinks[idx - 1] : visibleLinks[visibleLinks.length - 1];
+        prev.focus();
+      }
+    }
+  });
 }
 
 /* ==========================================================================
@@ -429,12 +573,15 @@ function openAddFolderModal() {
   const addFolderModal = document.getElementById('add-folder-modal');
   const errorBanner = document.getElementById('add-folder-error');
   const input = document.getElementById('folder-name-input');
+  const parentSelect = document.getElementById('folder-parent-select');
 
   if (!addFolderModal) return;
   if (errorBanner) {
     errorBanner.textContent = '';
     errorBanner.hidden = true;
   }
+  if (input) input.value = '';
+  if (parentSelect) parentSelect.value = '';
   addFolderModal.classList.add('show');
   if (input) {
     setTimeout(() => input.focus(), 50);
@@ -485,11 +632,21 @@ function initModals() {
   if (uploadClose) uploadClose.addEventListener('click', closeUploadModal);
   if (uploadCancel) uploadCancel.addEventListener('click', closeUploadModal);
 
+  const closeDeleteModal = () => {
+    const delModal = document.getElementById('delete-folder-modal');
+    if (delModal) delModal.classList.remove('show');
+  };
+  const delClose = document.getElementById('delete-folder-close');
+  const delCancel = document.getElementById('delete-folder-cancel');
+  if (delClose) delClose.addEventListener('click', closeDeleteModal);
+  if (delCancel) delCancel.addEventListener('click', closeDeleteModal);
+
   // Close modals on escape key
   document.addEventListener('keydown', (e) => {
     if (e.key === 'Escape') {
       closeFolderModal();
       closeUploadModal();
+      closeDeleteModal();
     }
   });
 }
@@ -543,7 +700,87 @@ function initFolderActions() {
     });
   }
 
-  // Folder Delete Buttons
+  // Folder Delete Buttons (Safe Non-Empty Confirmation Flow)
+  const deleteModal = document.getElementById('delete-folder-modal');
+  const deleteTitle = document.getElementById('delete-folder-title');
+  const deleteMessage = document.getElementById('delete-folder-message');
+  const deleteError = document.getElementById('delete-folder-error');
+  const deleteConfirmBtn = document.getElementById('delete-folder-confirm-btn');
+  let pendingDeleteState = null;
+
+  function performFolderDelete(folderId, confirmRecursive) {
+    return fetch(`/gallery/folder/${folderId}/delete/`, {
+      method: 'POST',
+      headers: {
+        'X-CSRFToken': getCookie('csrftoken') || '',
+        'Content-Type': 'application/json',
+        'X-Requested-With': 'XMLHttpRequest',
+      },
+      body: JSON.stringify({ confirm_recursive: Boolean(confirmRecursive) }),
+    }).then(res => res.json().then(data => ({ status: res.status, ok: res.ok, data })));
+  }
+
+  function openDeleteConfirmationModal(state) {
+    pendingDeleteState = state;
+    if (!deleteModal) return;
+    if (deleteError) {
+      deleteError.textContent = '';
+      deleteError.hidden = true;
+    }
+    if (state.requiresRecursive) {
+      if (deleteTitle) deleteTitle.textContent = 'CONFIRM RECURSIVE DELETE';
+      if (deleteMessage) {
+        deleteMessage.textContent =
+          `Folder "${state.folderName}" is not empty (${state.childCount} subfolder(s), ${state.photoCount} photo(s)). ` +
+          'Deleting it will permanently delete all nested subfolders and photos.';
+      }
+      if (deleteConfirmBtn) deleteConfirmBtn.textContent = 'DELETE EVERYTHING';
+    } else {
+      if (deleteTitle) deleteTitle.textContent = 'DELETE FOLDER';
+      if (deleteMessage) {
+        deleteMessage.textContent = `Are you sure you want to delete empty folder "${state.folderName}"?`;
+      }
+      if (deleteConfirmBtn) deleteConfirmBtn.textContent = 'DELETE FOLDER';
+    }
+    deleteModal.classList.add('show');
+    if (deleteConfirmBtn) {
+      setTimeout(() => deleteConfirmBtn.focus(), 50);
+    }
+  }
+
+  if (deleteConfirmBtn) {
+    deleteConfirmBtn.addEventListener('click', () => {
+      if (!pendingDeleteState) return;
+      const { folderId, folderName, requiresRecursive } = pendingDeleteState;
+      deleteConfirmBtn.disabled = true;
+      performFolderDelete(folderId, requiresRecursive)
+        .then(({ ok, data }) => {
+          deleteConfirmBtn.disabled = false;
+          if (ok && data && data.success) {
+            window.location = data.parent_id ? `/?folder=${encodeURIComponent(data.parent_id)}` : '/';
+          } else if (data && data.requires_confirmation) {
+            openDeleteConfirmationModal({
+              folderId,
+              folderName,
+              requiresRecursive: true,
+              childCount: data.child_folder_count || 0,
+              photoCount: data.photo_count || 0,
+            });
+          } else if (deleteError) {
+            deleteError.textContent = (data && data.error) ? data.error : 'Failed to delete folder.';
+            deleteError.hidden = false;
+          }
+        })
+        .catch(() => {
+          deleteConfirmBtn.disabled = false;
+          if (deleteError) {
+            deleteError.textContent = 'Network error deleting folder.';
+            deleteError.hidden = false;
+          }
+        });
+    });
+  }
+
   const deleteBtns = document.querySelectorAll('.delete-folder-btn');
   deleteBtns.forEach(btn => {
     btn.addEventListener('click', (e) => {
@@ -553,25 +790,30 @@ function initFolderActions() {
       const folderId = btn.getAttribute('data-folder-id');
       const folderName = btn.getAttribute('data-folder-name');
 
-      if (confirm(`Are you sure you want to delete folder "${folderName}" and all its photos?`)) {
-        fetch(`/gallery/folder/${folderId}/delete/`, {
-          method: 'POST',
-          headers: {
-            'X-CSRFToken': csrftoken,
-            'Content-Type': 'application/json',
-            'X-Requested-With': 'XMLHttpRequest',
-          }
-        })
-        .then(res => res.json())
-        .then(data => {
-          if (data.success) {
-            window.location = '/';
-          } else {
-            alert(data.error || 'Failed to delete folder.');
-          }
-        })
-        .catch(err => alert('Network error deleting folder: ' + err));
+      if (!deleteModal) {
+        if (confirm(`Delete folder "${folderName}"?`)) {
+          performFolderDelete(folderId, false).then(({ ok, data }) => {
+            if (ok && data.success) {
+              window.location = '/';
+            } else if (data && data.requires_confirmation) {
+              if (confirm(`${data.error}\n\nProceed with recursive deletion?`)) {
+                performFolderDelete(folderId, true).then(({ ok: ok2, data: d2 }) => {
+                  if (ok2 && d2.success) window.location = '/';
+                });
+              }
+            }
+          });
+        }
+        return;
       }
+
+      openDeleteConfirmationModal({
+        folderId,
+        folderName,
+        requiresRecursive: false,
+        childCount: 0,
+        photoCount: 0,
+      });
     });
   });
 }

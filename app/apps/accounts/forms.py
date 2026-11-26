@@ -1,8 +1,177 @@
+import io
+import os
 from django import forms
+from django.contrib.auth import get_user_model
+from django.core.files.base import ContentFile
+from PIL import Image, ImageOps
+
 from .models import UserPreference
+
+MAX_AVATAR_BYTES = 5 * 1024 * 1024  # 5 MB
+MIN_AVATAR_DIMENSION = 32
+MAX_AVATAR_DIMENSION = 4096
+TARGET_AVATAR_SIZE = (512, 512)
+ALLOWED_AVATAR_EXTENSIONS = {'.jpg', '.jpeg', '.png', '.webp'}
+ALLOWED_AVATAR_PIL_FORMATS = {'JPEG', 'PNG', 'WEBP'}
 
 
 class ThemePreferenceForm(forms.Form):
     """Validated form for updating a user's colour scheme preference."""
 
     theme = forms.ChoiceField(choices=UserPreference.THEME_CHOICES)
+
+
+class UsernameChangeForm(forms.Form):
+    """Validated form for changing an authenticated user's username."""
+
+    username = forms.CharField(
+        max_length=150,
+        required=True,
+        widget=forms.TextInput(attrs={
+            'class': 'form-input',
+            'autocomplete': 'username',
+            'placeholder': 'New username',
+        }),
+    )
+
+    def __init__(self, *args, user=None, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.user = user
+        if user is not None and not self.is_bound:
+            self.fields['username'].initial = user.username
+
+    def clean_username(self):
+        username = (self.cleaned_data.get('username') or '').strip()
+        if not username:
+            raise forms.ValidationError('Username cannot be empty.')
+
+        UserModel = get_user_model()
+        for validator in UserModel._meta.get_field('username').validators:
+            validator(username)
+
+        if self.user is not None and username == self.user.username:
+            raise forms.ValidationError('New username must be different from your current username.')
+
+        qs = UserModel.objects.filter(username__iexact=username)
+        if self.user is not None:
+            qs = qs.exclude(pk=self.user.pk)
+        if qs.exists():
+            raise forms.ValidationError('This username is already taken.')
+
+        return username
+
+
+class ProfilePictureForm(forms.Form):
+    """Server-validated upload form for user profile pictures."""
+
+    profile_picture = forms.FileField(
+        required=True,
+        widget=forms.ClearableFileInput(attrs={
+            'class': 'form-input',
+            'accept': '.jpg,.jpeg,.png,.webp',
+        }),
+    )
+
+    def clean_profile_picture(self):
+        uploaded = self.cleaned_data.get('profile_picture')
+        if not uploaded:
+            raise forms.ValidationError('Please select an image file to upload.')
+
+        if uploaded.size is not None and uploaded.size > MAX_AVATAR_BYTES:
+            raise forms.ValidationError('Profile picture must be 5 MB or smaller.')
+
+        filename = getattr(uploaded, 'name', '') or ''
+        ext = os.path.splitext(filename)[1].lower()
+        if ext not in ALLOWED_AVATAR_EXTENSIONS:
+            raise forms.ValidationError('Unsupported image extension. Allowed formats: JPEG, PNG, WEBP.')
+
+        uploaded.seek(0)
+        raw_bytes = uploaded.read(MAX_AVATAR_BYTES + 1)
+        uploaded.seek(0)
+
+        if not raw_bytes:
+            raise forms.ValidationError('Uploaded file is empty.')
+        if len(raw_bytes) > MAX_AVATAR_BYTES:
+            raise forms.ValidationError('Profile picture must be 5 MB or smaller.')
+
+        try:
+            verify_img = Image.open(io.BytesIO(raw_bytes))
+            detected_format = (verify_img.format or '').upper()
+            verify_img.verify()
+        except Exception:
+            raise forms.ValidationError('Invalid or corrupted image file.')
+
+        if detected_format not in ALLOWED_AVATAR_PIL_FORMATS:
+            raise forms.ValidationError('Unsupported image content. Allowed formats: JPEG, PNG, WEBP.')
+
+        try:
+            img = Image.open(io.BytesIO(raw_bytes))
+            width, height = img.size
+            if width < MIN_AVATAR_DIMENSION or height < MIN_AVATAR_DIMENSION:
+                raise forms.ValidationError(
+                    f'Profile picture must be at least {MIN_AVATAR_DIMENSION}x{MIN_AVATAR_DIMENSION} pixels.'
+                )
+            if width > MAX_AVATAR_DIMENSION or height > MAX_AVATAR_DIMENSION:
+                raise forms.ValidationError(
+                    f'Profile picture dimensions must not exceed {MAX_AVATAR_DIMENSION}x{MAX_AVATAR_DIMENSION} pixels.'
+                )
+
+            img = ImageOps.exif_transpose(img)
+            if img.mode in ('RGBA', 'LA') or (img.mode == 'P' and 'transparency' in img.info):
+                alpha_img = img.convert('RGBA')
+                bg = Image.new('RGB', alpha_img.size, (31, 31, 31))
+                bg.paste(alpha_img, mask=alpha_img.split()[3])
+                img = bg
+            elif img.mode != 'RGB':
+                img = img.convert('RGB')
+
+            img.thumbnail(TARGET_AVATAR_SIZE, Image.Resampling.LANCZOS)
+            out = io.BytesIO()
+            img.save(out, format='JPEG', quality=88, optimize=True)
+        except forms.ValidationError:
+            raise
+        except Exception:
+            raise forms.ValidationError('Could not process the uploaded image file.')
+
+        return ContentFile(out.getvalue(), name='profile.jpg')
+
+
+class AccountDeleteForm(forms.Form):
+    """Explicit reauthentication and confirmation form for permanent account deletion."""
+
+    current_password = forms.CharField(
+        required=True,
+        widget=forms.PasswordInput(attrs={
+            'class': 'form-input',
+            'autocomplete': 'current-password',
+            'placeholder': 'Enter your current password',
+        }),
+    )
+    confirm_username = forms.CharField(
+        required=True,
+        widget=forms.TextInput(attrs={
+            'class': 'form-input',
+            'autocomplete': 'off',
+            'placeholder': 'Type your username to confirm',
+        }),
+    )
+    confirm_delete = forms.BooleanField(
+        required=True,
+        label='I understand this permanently deletes my account and all uploaded media.',
+    )
+
+    def __init__(self, *args, user=None, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.user = user
+
+    def clean_current_password(self):
+        password = self.cleaned_data.get('current_password') or ''
+        if self.user is None or not self.user.check_password(password):
+            raise forms.ValidationError('Current password is incorrect.')
+        return password
+
+    def clean_confirm_username(self):
+        entered = (self.cleaned_data.get('confirm_username') or '').strip()
+        if self.user is None or entered != self.user.username:
+            raise forms.ValidationError('Confirmation username does not match your account username.')
+        return entered

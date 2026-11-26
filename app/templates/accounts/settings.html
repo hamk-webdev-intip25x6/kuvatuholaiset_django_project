@@ -1,0 +1,195 @@
+{% extends 'base.html' %}
+{% load static %}
+
+{% block title %}Account Settings — Sane Gallery{% endblock %}
+
+{% block content %}
+<div class="settings-page">
+  <header class="top-header">
+    <div class="header-left">
+      <div class="brand-badge">SG</div>
+      <a href="{% url 'gallery:index' %}" class="brand-title">SANE GALLERY</a>
+      <span class="brand-subtitle">ACCOUNT SETTINGS</span>
+    </div>
+
+    <div class="header-right">
+      <a href="{% url 'gallery:index' %}" class="btn-secondary settings-back-link">BACK TO GALLERY</a>
+
+      <button type="button" class="icon-btn" id="theme-toggle-btn" title="Toggle Light/Dark Theme" aria-label="Toggle Theme">
+        <span id="theme-icon">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="12" cy="12" r="5"></circle>
+            <line x1="12" y1="1" x2="12" y2="3"></line>
+            <line x1="12" y1="21" x2="12" y2="23"></line>
+            <line x1="4.22" y1="4.22" x2="5.64" y2="5.64"></line>
+            <line x1="18.36" y1="18.36" x2="19.78" y2="19.78"></line>
+            <line x1="1" y1="12" x2="3" y2="12"></line>
+            <line x1="21" y1="12" x2="23" y2="12"></line>
+            <line x1="4.22" y1="19.78" x2="5.64" y2="18.36"></line>
+            <line x1="18.36" y1="5.64" x2="19.78" y2="4.22"></line>
+          </svg>
+        </span>
+      </button>
+
+      <form method="post" action="{% url 'logout' %}" class="logout-form">
+        {% csrf_token %}
+        <button type="submit" class="logout-btn" title="Sign Out">LOGOUT</button>
+      </form>
+    </div>
+  </header>
+
+  <main class="settings-main">
+    <div class="settings-container">
+      <div class="settings-page-header">
+        <div>
+          <h1 class="settings-heading">ACCOUNT SETTINGS</h1>
+          <p class="settings-subheading">Signed in as <strong>{{ request.user.username }}</strong></p>
+        </div>
+      </div>
+
+      {% if messages %}
+        <div class="settings-messages" aria-live="polite">
+          {% for message in messages %}
+            <div class="settings-alert {% if 'error' in message.tags %}settings-alert-error{% elif 'success' in message.tags %}settings-alert-success{% else %}settings-alert-info{% endif %}" role="{% if 'error' in message.tags %}alert{% else %}status{% endif %}">
+              {{ message }}
+            </div>
+          {% endfor %}
+        </div>
+      {% endif %}
+
+      <div class="settings-grid">
+        <!-- 1. Profile Picture -->
+        <section class="settings-card" aria-labelledby="section-picture-title">
+          <h2 class="settings-card-title" id="section-picture-title">PROFILE PICTURE</h2>
+          <p class="settings-card-desc">Upload, replace, or remove your avatar. Allowed: JPEG, PNG, WEBP (32×32 to 4096×4096 px, max 5 MB).</p>
+
+          <div class="avatar-preview-row">
+            {% if profile and profile.profile_picture %}
+              <img src="{{ profile.profile_picture.url }}" alt="{{ request.user.username }} profile picture" class="avatar-preview-img" id="settings-avatar-img">
+            {% else %}
+              <div class="avatar-preview-placeholder" id="settings-avatar-placeholder" aria-label="No profile picture">
+                {{ request.user.username|slice:":2"|upper }}
+              </div>
+            {% endif %}
+          </div>
+
+          <form method="post" action="{% url 'account_update_picture' %}" enctype="multipart/form-data" class="settings-form" id="profile-picture-form">
+            {% csrf_token %}
+            <div class="form-group">
+              <label for="{{ picture_form.profile_picture.id_for_label }}" class="form-label">SELECT IMAGE</label>
+              <input type="file"
+                     name="{{ picture_form.profile_picture.html_name }}"
+                     id="{{ picture_form.profile_picture.id_for_label }}"
+                     class="form-input"
+                     accept=".jpg,.jpeg,.png,.webp"
+                     {% if picture_form.profile_picture.errors %}aria-invalid="true"{% endif %}
+                     required>
+              {% for error in picture_form.profile_picture.errors %}
+                <div class="field-error" role="alert">{{ error }}</div>
+              {% endfor %}
+              {% for error in picture_form.non_field_errors %}
+                <div class="field-error" role="alert">{{ error }}</div>
+              {% endfor %}
+            </div>
+
+            <div class="settings-card-actions">
+              <button type="submit" class="btn-solid-amber">
+                {% if profile and profile.profile_picture %}REPLACE PICTURE{% else %}UPLOAD PICTURE{% endif %}
+              </button>
+            </div>
+          </form>
+
+          {% if profile and profile.profile_picture %}
+            <form method="post" action="{% url 'account_remove_picture' %}" class="settings-inline-form" id="remove-picture-form">
+              {% csrf_token %}
+              <button type="submit" class="btn-secondary">REMOVE PICTURE</button>
+            </form>
+          {% endif %}
+        </section>
+
+        <!-- 2. Change Username -->
+        <section class="settings-card" aria-labelledby="section-username-title">
+          <h2 class="settings-card-title" id="section-username-title">CHANGE USERNAME</h2>
+          <p class="settings-card-desc">Current username: <strong>{{ request.user.username }}</strong></p>
+
+          <form method="post" action="{% url 'account_change_username' %}" class="settings-form" id="change-username-form">
+            {% csrf_token %}
+            <div class="form-group">
+              <label for="{{ username_form.username.id_for_label }}" class="form-label">NEW USERNAME</label>
+              <input type="text"
+                     name="{{ username_form.username.html_name }}"
+                     id="{{ username_form.username.id_for_label }}"
+                     value="{{ username_form.username.value|default:'' }}"
+                     class="form-input"
+                     maxlength="150"
+                     autocomplete="username"
+                     {% if username_form.username.errors %}aria-invalid="true"{% endif %}
+                     required>
+              {% for error in username_form.username.errors %}
+                <div class="field-error" role="alert">{{ error }}</div>
+              {% endfor %}
+              {% for error in username_form.non_field_errors %}
+                <div class="field-error" role="alert">{{ error }}</div>
+              {% endfor %}
+            </div>
+
+            <div class="settings-card-actions">
+              <button type="submit" class="btn-solid-amber">UPDATE USERNAME</button>
+            </div>
+          </form>
+        </section>
+
+        <!-- 3. Change Password -->
+        <section class="settings-card" aria-labelledby="section-password-title">
+          <h2 class="settings-card-title" id="section-password-title">CHANGE PASSWORD</h2>
+          <p class="settings-card-desc">You will remain signed in after updating your password.</p>
+
+          <form method="post" action="{% url 'account_change_password' %}" class="settings-form" id="change-password-form">
+            {% csrf_token %}
+            {% for field in password_form %}
+              <div class="form-group">
+                <label for="{{ field.id_for_label }}" class="form-label">{{ field.label|upper }}</label>
+                <input type="password"
+                       name="{{ field.html_name }}"
+                       id="{{ field.id_for_label }}"
+                       class="form-input"
+                       autocomplete="{% if field.html_name == 'old_password' %}current-password{% else %}new-password{% endif %}"
+                       {% if field.errors %}aria-invalid="true"{% endif %}
+                       required>
+                {% if field.help_text %}
+                  <div class="field-help">{{ field.help_text|safe }}</div>
+                {% endif %}
+                {% for error in field.errors %}
+                  <div class="field-error" role="alert">{{ error }}</div>
+                {% endfor %}
+              </div>
+            {% endfor %}
+            {% for error in password_form.non_field_errors %}
+              <div class="field-error" role="alert">{{ error }}</div>
+            {% endfor %}
+
+            <div class="settings-card-actions">
+              <button type="submit" class="btn-solid-amber">UPDATE PASSWORD</button>
+            </div>
+          </form>
+        </section>
+
+        <!-- 4. Delete Account -->
+        <section class="settings-card settings-card-danger" aria-labelledby="section-delete-title">
+          <h2 class="settings-card-title" id="section-delete-title">DELETE ACCOUNT</h2>
+          <p class="settings-card-desc">
+            Permanently delete your account and all uploaded photos, folders, tags, preferences, and profile picture.
+            This action is irreversible and requires a separate confirmation step with your current password.
+          </p>
+
+          <div class="settings-card-actions">
+            <a href="{% url 'account_delete' %}" class="btn-danger settings-danger-link" id="request-delete-account-link">
+              DELETE ACCOUNT...
+            </a>
+          </div>
+        </section>
+      </div>
+    </div>
+  </main>
+</div>
+{% endblock %}

@@ -238,3 +238,66 @@ This log provides a human-readable, chronological record of all changes, directi
 ### 3. Rationale & Architecture Decisions (Why It Was Done)
 - **Sibling `<button>` Elements Instead of Nested Interactive Controls:** Making the folder list toggle and New Folder action sibling buttons avoids nested interactive elements and prevents clicking New Folder from collapsing the folder list.
 - **Single Workflow Reuse:** Sharing `openAddFolderModal()` and `folder_create` avoids duplicate endpoints or forms while supporting both JS-enhanced inline modal error feedback and plain HTML form redirect-with-toast fallback.
+
+
+---
+
+## [2026-11-26] - Hierarchical Child-Folder Support & Accessible Nested Tree
+
+### 1. User Directive & Intent Reflection
+- **What the user asked:**
+  - Add hierarchical child-folder support to `Folder` (optional single `parent` folder, same-owner restriction, prevention of self-parenting and circular ancestry at every depth, safe deletion behavior for non-empty folders, and preservation of existing top-level folders across migration).
+  - Render folders as an accessible nested tree in the left sidebar with expand/collapse controls, keyboard navigation, `aria-expanded` state, clear active folder selection, and a bounded loading strategy for large folder sets without combining the task with folder search.
+
+### 2. Actions Taken (What Was Done)
+1. **Schema, Constraints & Migration (`app/apps/gallery/models.py`, `app/apps/gallery/migrations/0003_folder_hierarchy.py`, `app/apps/gallery/admin.py`):**
+   - Added nullable self-referential `Folder.parent` (`on_delete=models.PROTECT`, `related_name='children'`) with `MAX_DEPTH = 10`.
+   - Replaced `unique_together = ('owner', 'name')` with `folder_owner_parent_name_idx`, `CheckConstraint` (`folder_prevent_self_parent`), and two partial `UniqueConstraint`s (`unique_root_folder_name_per_owner` for `parent__isnull=True` and `unique_child_folder_name_per_parent` for `parent__isnull=False`).
+   - Implemented `validate_hierarchy()`, `clean()`, `save()` hierarchy checks, `get_ancestors()`, `get_depth()`, `is_empty()`, `get_subtree_folder_ids()`, `get_subtree_counts()`, and `delete_subtree()`.
+   - Updated `FolderAdmin` in `admin.py`.
+2. **Bounded Tree Service (`app/apps/gallery/services/folder_tree.py`):**
+   - Implemented `build_folder_tree()` fetching at most `MAX_TREE_FOLDERS = 500` folders in a single flat query, ensuring `active_folder` and its ancestors are included and expanded, and assembling the tree iteratively up to `MAX_FOLDER_DEPTH = 10`.
+3. **Forms, Views & URLs (`app/apps/gallery/forms.py`, `app/apps/gallery/views.py`, `app/apps/gallery/urls.py`):**
+   - Updated `FolderForm` to accept `user`, scope `parent` choices to `owner=user` (excluding self/descendants when editing), and validate parent ownership and self-parenting.
+   - Updated `index_view` to supply `folder_tree`, `folder_options`, `active_folder_ancestors`, and truncation metadata.
+   - Updated `folder_create`, added `folder_update` (`/folder/<pk>/update/` and `/gallery/folder/<pk>/update/`), and hardened `folder_delete` to refuse non-empty folders (HTTP `409` JSON / HTML error redirect) unless `confirm_recursive` is explicitly confirmed.
+   - Scoped default upload folder lookup in `photo_upload` to `parent=None`.
+4. **Accessible Nested Tree UI & Modals (`app/templates/gallery/partials/`, `app/static/css/gallery.css`, `app/static/js/gallery.js`):**
+   - Added `folder_tree_node.html` and updated `sidebar.html`, `toolbar.html`, and `modals.html` (`#folder-parent-select`, hierarchical upload folder options, and `#delete-folder-modal`).
+   - Added tree indentation, chevron rotation, focus styles, and mobile touch sizing in `gallery.css`.
+   - Implemented `initFolderTree()` (expand/collapse state, `aria-expanded` sync, `localStorage` persistence preserving active ancestor expansion, and `ArrowRight`/`ArrowLeft`/`ArrowDown`/`ArrowUp`/`Home`/`End` keyboard navigation) and two-step recursive delete confirmation in `gallery.js`.
+5. **Automated Tests (`app/apps/gallery/tests/test_folder_hierarchy.py`):**
+   - Added 10 comprehensive tests covering top-level & multi-level child folders, sibling vs cross-parent naming, cross-user parent rejection, self-parenting (model, form, DB `CheckConstraint`), circular ancestry at multiple depths, max depth & bounded tree truncation, expansion rendering & selected folder states, safe empty/non-empty/recursive deletion with disk file cleanup, and authorization.
+
+### 3. Rationale & Architecture Decisions (Why It Was Done)
+- **`on_delete=models.PROTECT` + Explicit Recursive Confirmation:** Prevents accidental silent cascade deletion of nested subfolders/photos while supporting atomic bottom-up subtree deletion (`delete_subtree`) when explicitly confirmed by the user.
+- **Partial `UniqueConstraint`s for `parent` NULL Handling:** SQLite and PostgreSQL treat `NULL` values as distinct in standard multi-column unique constraints; splitting into conditional unique constraints for root vs child folders enforces uniqueness at the database level across both SQLite and PostgreSQL.
+- **Bounded Single-Query Iterative Tree Assembly:** Avoids N+1 recursive SQL queries and unbounded recursion on large datasets while keeping active folder ancestor paths visible and expanded.
+
+
+---
+
+## [2026-11-26] - Authenticated Account Settings Area
+
+### 1. User Directive & Intent Reflection
+- **What the user asked:**
+  - Implement an authenticated account settings area using Django's built-in authentication system with separate forms and actions for: changing username, changing password (using Django's built-in `PasswordChangeForm`, password validators, and `update_session_auth_hash`), uploading/replacing/removing a profile picture (server-side type/size/dimension validation via Pillow without trusting filename or browser MIME type, stored via Django's configured storage backend with cleanup on replace/remove), and hard-deleting the account (requiring current password reauthentication plus a separate confirmation step).
+
+### 2. Actions Taken (What Was Done)
+1. **Profile Model & Storage (`app/apps/accounts/models.py`, `app/apps/accounts/migrations/0002_userprofile.py`, `app/apps/accounts/admin.py`, `app/apps/gallery/services/storage_service.py`):**
+   - Added `UserProfile` (`OneToOneField` to `settings.AUTH_USER_MODEL`, `on_delete=models.CASCADE`, `related_name='profile'`) with `profile_picture` `ImageField` using `upload_profile_picture_to` (`users/<user_id>/profile/YYYY/MM/<uuid><ext>`).
+   - Added `delete_picture_file()` and `post_delete` signal cleanup using Django's configured storage backend (`field.storage`).
+   - Updated `protected_media_serve` in `app/apps/gallery/views.py` to verify ownership for `UserProfile.profile_picture` alongside `Photo`, and updated `accounts/context_processors.py` to expose `user_profile`.
+2. **Forms, Rate Limiting & Views (`app/apps/accounts/forms.py`, `app/apps/accounts/rate_limit.py`, `app/apps/accounts/views.py`, `app/apps/accounts/urls.py`):**
+   - Added `UsernameChangeForm`, `ProfilePictureForm` (5 MB max, `32..4096` px bounds, `.jpg`/`.jpeg`/`.png`/`.webp` extension + Pillow `verify()` + format verification + EXIF transpose + JPEG re-encoding), and `AccountDeleteForm` (`current_password`, `confirm_username`, `confirm_delete`).
+   - Added cache-backed rate limiting (`accounts/rate_limit.py`) returning HTTP `429` on repeated failed password attempts or action bursts.
+   - Added `@login_required` views for `/accounts/settings/`, `/accounts/settings/username/`, `/accounts/settings/password/`, `/accounts/settings/picture/`, `/accounts/settings/picture/remove/`, and `/accounts/settings/delete/` (separate confirmation screen on GET, reauthenticated hard deletion on POST cleaning nested `Folder` trees bottom-up before `user.delete()` and `logout(request)`).
+3. **Templates & Styling (`app/templates/accounts/settings.html`, `app/templates/accounts/confirm_delete.html`, `app/templates/gallery/partials/header.html`, `app/static/css/gallery.css`):**
+   - Built studio-themed settings and delete-confirmation pages with accessible labels, `role="alert"` inline errors, Django `messages`, and mobile touch targets.
+   - Linked header username/avatar and mobile drawer menu to `/accounts/settings/`.
+4. **Tests (`app/apps/accounts/tests.py`):**
+   - Added `AccountSettingsTests` covering auth/CSRF/method boundaries, username updates & validation, Django password validation & session retention, profile picture upload/replace/remove/isolation/rejections, two-step account deletion with cascade & storage cleanup, and rate limiting.
+
+### 3. Rationale & Architecture Decisions (Why It Was Done)
+- **Bottom-Up Folder Cleanup Before `user.delete()`:** Because `Folder.parent` uses `on_delete=models.PROTECT`, cleaning user folder subtrees bottom-up inside `transaction.atomic()` prior to `user.delete()` prevents `ProtectedError` on hard deletion while ensuring `Photo` and `UserProfile` `post_delete` signals remove all media files from storage.
+- **Pillow Re-Encoding & `protected_media_serve` Integration:** Never trusts client filenames or MIME types, strips metadata chunks by re-encoding avatars to JPEG, stores via Django's configured storage backend, and protects `/media/users/<id>/profile/...` behind the same $O(1)$ partition and DB ownership checks used by gallery photos.

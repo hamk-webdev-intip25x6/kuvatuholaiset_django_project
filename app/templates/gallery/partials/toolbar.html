@@ -3,16 +3,20 @@
   <!-- Breadcrumb -->
   <div class="breadcrumb-trail">
     <span class="breadcrumb-root">LIBRARY</span>
-    <span class="breadcrumb-separator">></span>
-    <span class="breadcrumb-current">
-      {% if all_media_mode %}
-        ALL MEDIA
-      {% elif active_folder %}
-        {{ active_folder.name|upper }}
-      {% else %}
-        CHOOSE A FOLDER
-      {% endif %}
-    </span>
+    {% if all_media_mode %}
+      <span class="breadcrumb-separator">&gt;</span>
+      <span class="breadcrumb-current">ALL MEDIA</span>
+    {% elif active_folder %}
+      {% for ancestor in active_folder_ancestors %}
+        <span class="breadcrumb-separator">&gt;</span>
+        <a href="{% url 'gallery:index' %}?folder={{ ancestor.id }}" class="breadcrumb-ancestor">{{ ancestor.name|upper }}</a>
+      {% endfor %}
+      <span class="breadcrumb-separator">&gt;</span>
+      <span class="breadcrumb-current">{{ active_folder.name|upper }}</span>
+    {% else %}
+      <span class="breadcrumb-separator">&gt;</span>
+      <span class="breadcrumb-current">CHOOSE A FOLDER</span>
+    {% endif %}
   </div>
 
   <!-- Right Controls -->

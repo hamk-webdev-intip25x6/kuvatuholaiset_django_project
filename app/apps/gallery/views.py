@@ -1,6 +1,8 @@
+import json
 import os
 from django.conf import settings
 from django.shortcuts import render, redirect, get_object_or_404
+from django.urls import reverse
 from django.contrib.auth.decorators import login_required
 from django.views.decorators.http import require_POST, require_GET
 from django.http import JsonResponse, HttpResponse, Http404, FileResponse
@@ -10,15 +12,57 @@ from django.contrib import messages
 from django.core.paginator import Paginator
 
 from .models import Folder, Photo, Tag
+from accounts.models import UserProfile
 from .forms import PhotoUploadForm, FolderForm, PhotoUpdateForm
+from .services.folder_tree import build_folder_tree
 from .services.image_processor import process_image_file
 from .services.storage_service import validate_user_media_access
+
+
+def _is_ajax_or_json(request):
+    return (
+        request.headers.get('x-requested-with') == 'XMLHttpRequest'
+        or request.content_type == 'application/json'
+    )
+
+
+def _extract_request_data(request):
+    if request.content_type == 'application/json':
+        try:
+            parsed = json.loads((request.body or b'{}').decode('utf-8'))
+            return parsed if isinstance(parsed, dict) else {}
+        except (ValueError, UnicodeDecodeError):
+            return {}
+    return request.POST
+
+
+def _parse_bool(value):
+    if isinstance(value, bool):
+        return value
+    if isinstance(value, int):
+        return value == 1
+    if isinstance(value, str):
+        return value.strip().lower() in ('1', 'true', 'yes', 'on')
+    return False
+
+
+def _folder_form_error_message(form):
+    if 'parent' in form.errors:
+        return form.errors['parent'][0]
+    if 'name' in form.errors:
+        raw_err = form.errors['name'][0]
+        if 'already exists' in raw_err:
+            return raw_err
+        return 'Please provide a valid folder name.'
+    for field_errors in form.errors.values():
+        if field_errors:
+            return field_errors[0]
+    return 'Please provide a valid folder name.'
 
 
 @login_required
 def index_view(request):
     user = request.user
-    folders = Folder.objects.filter(owner=user).annotate(photo_count=Count('photos')).order_by('name')
     total_photos_count = Photo.objects.filter(owner=user).count()
 
     folder_id = request.GET.get('folder', '').strip()
@@ -35,6 +79,18 @@ def index_view(request):
         # If no folder parameter, check if user has folders
         # If no folder selected and not all, default to showing empty state or first folder
         photos_qs = Photo.objects.none()
+
+    expanded_ids = set()
+    raw_expand = request.GET.get('expand', '').strip()
+    if raw_expand:
+        for part in raw_expand.split(','):
+            part = part.strip()
+            if part.isdigit():
+                expanded_ids.add(int(part))
+
+    tree_data = build_folder_tree(user, active_folder=active_folder, expanded_ids=expanded_ids)
+    active_folder_ancestors = active_folder.get_ancestors() if active_folder else []
+    folders = Folder.objects.filter(owner=user).annotate(photo_count=Count('photos')).order_by('name')[:tree_data['limit']]
 
     # Search query
     q = request.GET.get('q', '').strip()
@@ -89,7 +145,13 @@ def index_view(request):
 
     context = {
         'folders': folders,
+        'folder_tree': tree_data['tree'],
+        'folder_options': tree_data['options'],
+        'folder_tree_truncated': tree_data['truncated'],
+        'folder_tree_limit': tree_data['limit'],
+        'folder_tree_total': tree_data['total_count'],
         'active_folder': active_folder,
+        'active_folder_ancestors': active_folder_ancestors,
         'all_media_mode': all_media_mode,
         'photos': photos,
         'photos_count': photos.count(),
@@ -102,7 +164,7 @@ def index_view(request):
         'sort_by': sort_by,
         'direction': direction,
         'upload_form': PhotoUploadForm(user=user),
-        'folder_form': FolderForm(),
+        'folder_form': FolderForm(user=user),
     }
     return render(request, 'gallery/index.html', context)
 
@@ -110,37 +172,98 @@ def index_view(request):
 @login_required
 @require_POST
 def folder_create(request):
-    form = FolderForm(request.POST)
+    data = _extract_request_data(request)
+    form = FolderForm(data, user=request.user)
     if form.is_valid():
-        folder_name = form.cleaned_data['name'].strip()
-        if Folder.objects.filter(owner=request.user, name__iexact=folder_name).exists():
-            if request.headers.get('x-requested-with') == 'XMLHttpRequest' or request.content_type == 'application/json':
-                return JsonResponse({'success': False, 'error': f"Folder '{folder_name}' already exists."}, status=400)
-            messages.error(request, f"Folder '{folder_name}' already exists.")
-            return redirect('gallery:index')
-
-        folder = Folder.objects.create(owner=request.user, name=folder_name)
-        if request.headers.get('x-requested-with') == 'XMLHttpRequest' or request.content_type == 'application/json':
-            return JsonResponse({'success': True, 'id': folder.id, 'name': folder.name})
+        folder = form.save(commit=False)
+        folder.owner = request.user
+        folder.save()
+        if _is_ajax_or_json(request):
+            return JsonResponse({
+                'success': True,
+                'id': folder.id,
+                'name': folder.name,
+                'parent_id': folder.parent_id,
+            })
         messages.success(request, f"Folder '{folder.name}' created.")
-        return redirect(f"{redirect('gallery:index').url}?folder={folder.id}")
+        return redirect(f"{reverse('gallery:index')}?folder={folder.id}")
 
-    if request.headers.get('x-requested-with') == 'XMLHttpRequest' or request.content_type == 'application/json':
-        return JsonResponse({'success': False, 'error': 'Invalid folder name.'}, status=400)
-    messages.error(request, 'Please provide a valid folder name.')
+    error_msg = _folder_form_error_message(form)
+    if _is_ajax_or_json(request):
+        return JsonResponse({'success': False, 'error': error_msg}, status=400)
+    messages.error(request, error_msg)
     return redirect('gallery:index')
+
+
+@login_required
+@require_POST
+def folder_update(request, pk):
+    folder = get_object_or_404(Folder, id=pk, owner=request.user)
+    raw_data = _extract_request_data(request)
+    payload = {
+        'name': raw_data.get('name', folder.name),
+        'parent': raw_data['parent'] if 'parent' in raw_data else (folder.parent_id or ''),
+    }
+    form = FolderForm(payload, instance=folder, user=request.user)
+    if form.is_valid():
+        updated = form.save()
+        if _is_ajax_or_json(request):
+            return JsonResponse({
+                'success': True,
+                'id': updated.id,
+                'name': updated.name,
+                'parent_id': updated.parent_id,
+            })
+        messages.success(request, f"Folder '{updated.name}' updated.")
+        return redirect(f"{reverse('gallery:index')}?folder={updated.id}")
+
+    error_msg = _folder_form_error_message(form)
+    if _is_ajax_or_json(request):
+        return JsonResponse({'success': False, 'error': error_msg}, status=400)
+    messages.error(request, error_msg)
+    return redirect(f"{reverse('gallery:index')}?folder={folder.id}")
 
 
 @login_required
 @require_POST
 def folder_delete(request, pk):
     folder = get_object_or_404(Folder, id=pk, owner=request.user)
+    data = _extract_request_data(request)
+    confirm_recursive = _parse_bool(data.get('confirm_recursive'))
+
+    if not folder.is_empty() and not confirm_recursive:
+        child_count, photo_count = folder.get_subtree_counts()
+        error_msg = (
+            f"Folder '{folder.name}' is not empty "
+            f"({child_count} subfolder(s), {photo_count} photo(s)). "
+            "Confirm recursive deletion to delete it and all its contents."
+        )
+        if _is_ajax_or_json(request):
+            return JsonResponse({
+                'success': False,
+                'requires_confirmation': True,
+                'folder_id': folder.id,
+                'folder_name': folder.name,
+                'child_folder_count': child_count,
+                'photo_count': photo_count,
+                'error': error_msg,
+            }, status=409)
+        messages.error(request, error_msg)
+        return redirect(f"{reverse('gallery:index')}?folder={folder.id}")
+
     folder_name = folder.name
-    # Delete folder (photos and their files are deleted via CASCADE & signal)
-    folder.delete()
-    if request.headers.get('x-requested-with') == 'XMLHttpRequest' or request.content_type == 'application/json':
-        return JsonResponse({'success': True, 'message': f"Folder '{folder_name}' deleted."})
+    parent_id = folder.parent_id
+    deleted_count = folder.delete_subtree()
+    if _is_ajax_or_json(request):
+        return JsonResponse({
+            'success': True,
+            'deleted_folders': deleted_count,
+            'parent_id': parent_id,
+            'message': f"Folder '{folder_name}' deleted.",
+        })
     messages.success(request, f"Folder '{folder_name}' deleted.")
+    if parent_id:
+        return redirect(f"{reverse('gallery:index')}?folder={parent_id}")
     return redirect('gallery:index')
 
 
@@ -156,7 +279,7 @@ def photo_upload(request):
         folder = get_object_or_404(Folder, id=int(folder_id), owner=user)
     elif folder_id == 'all' or not folder_id:
         # If user has at least one folder, default to it, or create default 'Default' folder
-        default_folder, _ = Folder.objects.get_or_create(owner=user, name='Default')
+        default_folder, _ = Folder.objects.get_or_create(owner=user, parent=None, name='Default')
         folder = default_folder
 
     if not files:
@@ -309,15 +432,19 @@ def protected_media_serve(request, path):
     if not is_allowed:
         raise Http404("Media file not found or permission denied.")
 
-    # Find the photo in database to confirm ownership
+    # Find the photo or user profile picture in database to confirm ownership
     normalized_path = path.replace('\\', '/')
-    photo = Photo.objects.filter(
+    has_photo = Photo.objects.filter(
         Q(original_file=normalized_path) | Q(preview_image=normalized_path) | Q(thumbnail=normalized_path) |
         Q(original_file=path) | Q(preview_image=path) | Q(thumbnail=path),
         owner=request.user
-    ).first()
+    ).exists()
+    has_profile_pic = UserProfile.objects.filter(
+        Q(profile_picture=normalized_path) | Q(profile_picture=path),
+        user=request.user
+    ).exists()
 
-    if not photo and not request.user.is_staff:
+    if not has_photo and not has_profile_pic and not request.user.is_staff:
         # Deny access to other users' media
         raise Http404("Media file not found or permission denied.")
 

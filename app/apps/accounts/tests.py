@@ -1,14 +1,22 @@
+import io
 import json
-from django.contrib.auth.models import User
-from django.test import Client, TestCase
+import os
+import tempfile
+from django.contrib.auth import get_user_model
+from django.core.cache import cache
+from django.core.files.uploadedfile import SimpleUploadedFile
+from django.test import Client, TestCase, override_settings
 from django.urls import reverse
+from PIL import Image
 
 from accounts.forms import ThemePreferenceForm
-from accounts.models import UserPreference
+from accounts.models import UserPreference, UserProfile
+from gallery.models import Folder, Photo, Tag
 
 
 class UserThemePreferenceTests(TestCase):
     def setUp(self):
+        User = get_user_model()
         self.user_a = User.objects.create_user(username='alice', password='Password123!')
         self.user_b = User.objects.create_user(username='bob', password='Password123!')
         self.theme_url = reverse('theme_preference')
@@ -144,3 +152,299 @@ class UserThemePreferenceTests(TestCase):
         register_page = anon_client.get(reverse('register'))
         self.assertEqual(register_page.status_code, 200)
         self.assertContains(register_page, 'data-user-authenticated="false"')
+
+
+
+class AccountSettingsTests(TestCase):
+    def setUp(self):
+        cache.clear()
+        self.UserModel = get_user_model()
+        self.password = 'ComplexPass987!'
+        self.user_a = self.UserModel.objects.create_user(username='alice', password=self.password)
+        self.user_b = self.UserModel.objects.create_user(username='bob', password=self.password)
+        self.client_a = Client()
+        self.client_b = Client()
+        self.assertTrue(self.client_a.login(username='alice', password=self.password))
+        self.assertTrue(self.client_b.login(username='bob', password=self.password))
+
+        self.settings_url = reverse('account_settings')
+        self.username_url = reverse('account_change_username')
+        self.password_url = reverse('account_change_password')
+        self.picture_url = reverse('account_update_picture')
+        self.remove_picture_url = reverse('account_remove_picture')
+        self.delete_url = reverse('account_delete')
+        self.login_url = reverse('login')
+
+    def _make_image_upload(self, filename='avatar.png', fmt='PNG', size=(128, 128), content_type='image/png'):
+        img = Image.new('RGB', size, color='teal')
+        buf = io.BytesIO()
+        img.save(buf, format=fmt)
+        buf.seek(0)
+        return SimpleUploadedFile(filename, buf.read(), content_type=content_type)
+
+    def test_settings_page_access_and_permission_boundaries(self):
+        anon = Client()
+        for url in [self.settings_url, self.delete_url]:
+            resp = anon.get(url)
+            self.assertEqual(resp.status_code, 302)
+            self.assertIn(self.login_url, resp.url)
+
+        for url in [self.username_url, self.password_url, self.picture_url, self.remove_picture_url, self.delete_url]:
+            resp = anon.post(url, {})
+            self.assertEqual(resp.status_code, 302)
+            self.assertIn(self.login_url, resp.url)
+
+        # GET on POST-only action endpoints returns 405
+        for url in [self.username_url, self.password_url, self.picture_url, self.remove_picture_url]:
+            resp = self.client_a.get(url)
+            self.assertEqual(resp.status_code, 405)
+
+        # CSRF check enforced
+        csrf_client = Client(enforce_csrf_checks=True)
+        self.assertTrue(csrf_client.login(username='alice', password=self.password))
+        resp_no_csrf = csrf_client.post(self.username_url, {'username': 'alice_new'})
+        self.assertEqual(resp_no_csrf.status_code, 403)
+
+        # Authenticated settings page and gallery link render cleanly
+        resp_settings = self.client_a.get(self.settings_url)
+        self.assertEqual(resp_settings.status_code, 200)
+        self.assertContains(resp_settings, 'CHANGE USERNAME')
+        self.assertContains(resp_settings, 'CHANGE PASSWORD')
+        self.assertContains(resp_settings, 'PROFILE PICTURE')
+        self.assertContains(resp_settings, 'DELETE ACCOUNT')
+
+        resp_gallery = self.client_a.get(reverse('gallery:index'))
+        self.assertContains(resp_gallery, self.settings_url)
+
+    def test_change_username_success_and_validation(self):
+        # Success
+        resp = self.client_a.post(self.username_url, {'username': 'alice_studio'}, follow=True)
+        self.assertEqual(resp.status_code, 200)
+        self.user_a.refresh_from_db()
+        self.assertEqual(self.user_a.username, 'alice_studio')
+        self.assertContains(resp, 'alice_studio')
+
+        # Reject duplicate (case-insensitive) against another user
+        resp_dup = self.client_a.post(self.username_url, {'username': 'BOB'})
+        self.assertEqual(resp_dup.status_code, 200)
+        self.assertContains(resp_dup, 'already taken')
+        self.user_a.refresh_from_db()
+        self.assertEqual(self.user_a.username, 'alice_studio')
+
+        # Reject unchanged, empty, and invalid characters
+        for bad_name in ['alice_studio', '', '   ', 'invalid name!']:
+            resp_bad = self.client_a.post(self.username_url, {'username': bad_name})
+            self.assertEqual(resp_bad.status_code, 200)
+            self.user_a.refresh_from_db()
+            self.assertEqual(self.user_a.username, 'alice_studio')
+
+    def test_change_password_keeps_session_and_enforces_django_validators(self):
+        # Reject wrong old password
+        resp_wrong = self.client_a.post(self.password_url, {
+            'old_password': 'WrongPassword1!',
+            'new_password1': 'BrandNewStrong99!',
+            'new_password2': 'BrandNewStrong99!',
+        })
+        self.assertEqual(resp_wrong.status_code, 200)
+        self.assertContains(resp_wrong, 'incorrect')
+
+        # Reject weak / numeric / short / common / username-similar / mismatched passwords via Django validators
+        for p1, p2 in [
+            ('short1', 'short1'),
+            ('123456789', '123456789'),
+            ('password', 'password'),
+            ('alice123', 'alice123'),
+            ('BrandNewStrong99!', 'MismatchStrong99!'),
+        ]:
+            resp_weak = self.client_a.post(self.password_url, {
+                'old_password': self.password,
+                'new_password1': p1,
+                'new_password2': p2,
+            })
+            self.assertEqual(resp_weak.status_code, 200)
+            self.user_a.refresh_from_db()
+            self.assertTrue(self.user_a.check_password(self.password))
+
+        # Successful password change preserves authenticated session
+        new_pw = 'BrandNewStudio99!'
+        resp_ok = self.client_a.post(self.password_url, {
+            'old_password': self.password,
+            'new_password1': new_pw,
+            'new_password2': new_pw,
+        }, follow=True)
+        self.assertEqual(resp_ok.status_code, 200)
+        self.assertContains(resp_ok, 'password has been changed')
+
+        # Still logged in without re-login
+        resp_still_auth = self.client_a.get(self.settings_url)
+        self.assertEqual(resp_still_auth.status_code, 200)
+        self.assertEqual(int(self.client_a.session.get('_auth_user_id')), self.user_a.id)
+
+        # Verify new password works and old password no longer works
+        fresh_client = Client()
+        self.assertFalse(fresh_client.login(username='alice', password=self.password))
+        self.assertTrue(fresh_client.login(username='alice', password=new_pw))
+
+    def test_profile_picture_upload_replace_remove_and_isolation(self):
+        with tempfile.TemporaryDirectory() as tmp_media:
+            with override_settings(MEDIA_ROOT=tmp_media):
+                # Upload PNG avatar
+                avatar1 = self._make_image_upload('first.png', fmt='PNG', size=(200, 200), content_type='image/png')
+                resp1 = self.client_a.post(self.picture_url, {'profile_picture': avatar1}, follow=True)
+                self.assertEqual(resp1.status_code, 200)
+                profile = UserProfile.objects.get(user=self.user_a)
+                self.assertTrue(profile.profile_picture.name.startswith(f"users/{self.user_a.id}/profile/"))
+                first_path = profile.profile_picture.path
+                self.assertTrue(os.path.isfile(first_path))
+
+                # Owner can fetch avatar via protected media serve; User B gets 404
+                media_url = profile.profile_picture.url
+                self.assertEqual(self.client_a.get(media_url).status_code, 200)
+                self.assertEqual(self.client_b.get(media_url).status_code, 404)
+
+                # Replace with new JPEG avatar and confirm old file is deleted from storage
+                avatar2 = self._make_image_upload('second.jpg', fmt='JPEG', size=(640, 480), content_type='image/jpeg')
+                resp2 = self.client_a.post(self.picture_url, {'profile_picture': avatar2}, follow=True)
+                self.assertEqual(resp2.status_code, 200)
+                profile.refresh_from_db()
+                second_path = profile.profile_picture.path
+                self.assertNotEqual(first_path, second_path)
+                self.assertFalse(os.path.isfile(first_path))
+                self.assertTrue(os.path.isfile(second_path))
+
+                # Remove profile picture
+                resp_rem = self.client_a.post(self.remove_picture_url, follow=True)
+                self.assertEqual(resp_rem.status_code, 200)
+                profile.refresh_from_db()
+                self.assertFalse(bool(profile.profile_picture))
+                self.assertFalse(os.path.isfile(second_path))
+
+    def test_profile_picture_upload_rejections(self):
+        with tempfile.TemporaryDirectory() as tmp_media:
+            with override_settings(MEDIA_ROOT=tmp_media):
+                # 1. Spoofed .jpg filename and image/jpeg MIME type containing non-image payload
+                spoofed = SimpleUploadedFile('evil.jpg', b'<html><script>alert(1)</script></html>', content_type='image/jpeg')
+                resp_spoof = self.client_a.post(self.picture_url, {'profile_picture': spoofed})
+                self.assertEqual(resp_spoof.status_code, 200)
+                self.assertFalse(UserProfile.objects.filter(user=self.user_a, profile_picture__gt='').exists())
+
+                # 2. Disallowed extension (.svg / .gif)
+                bad_ext = self._make_image_upload('anim.gif', fmt='GIF', size=(100, 100), content_type='image/gif')
+                resp_ext = self.client_a.post(self.picture_url, {'profile_picture': bad_ext})
+                self.assertEqual(resp_ext.status_code, 200)
+                self.assertContains(resp_ext, 'Unsupported image extension')
+
+                # 3. Too small dimensions (< 32x32)
+                tiny = self._make_image_upload('tiny.png', fmt='PNG', size=(16, 16), content_type='image/png')
+                resp_tiny = self.client_a.post(self.picture_url, {'profile_picture': tiny})
+                self.assertEqual(resp_tiny.status_code, 200)
+                self.assertContains(resp_tiny, 'at least 32x32')
+
+                # 4. Too large dimensions (> 4096x4096)
+                huge = self._make_image_upload('huge.png', fmt='PNG', size=(4100, 100), content_type='image/png')
+                resp_huge = self.client_a.post(self.picture_url, {'profile_picture': huge})
+                self.assertEqual(resp_huge.status_code, 200)
+                self.assertContains(resp_huge, 'must not exceed 4096x4096')
+
+                # 5. Oversized payload (> 5 MB)
+                oversized = SimpleUploadedFile('big.jpg', b'\xff\xd8\xff' + (b'0' * (5 * 1024 * 1024 + 10)), content_type='image/jpeg')
+                resp_big = self.client_a.post(self.picture_url, {'profile_picture': oversized})
+                self.assertEqual(resp_big.status_code, 200)
+                self.assertContains(resp_big, '5 MB or smaller')
+
+    def test_account_deletion_confirmation_reauth_and_hard_delete_cascade(self):
+        with tempfile.TemporaryDirectory() as tmp_media:
+            with override_settings(MEDIA_ROOT=tmp_media):
+                # Seed dependent objects: preference, profile picture, nested folders, photo, tag
+                UserPreference.objects.create(user=self.user_a, theme='light')
+                avatar = self._make_image_upload('avatar.jpg', fmt='JPEG', size=(120, 120), content_type='image/jpeg')
+                self.client_a.post(self.picture_url, {'profile_picture': avatar})
+                profile = UserProfile.objects.get(user=self.user_a)
+                avatar_path = profile.profile_picture.path
+
+                root_folder = Folder.objects.create(owner=self.user_a, name='Root')
+                child_folder = Folder.objects.create(owner=self.user_a, name='Child', parent=root_folder)
+                tag = Tag.objects.create(owner=self.user_a, name='portrait')
+                photo_file = self._make_image_upload('pic.jpg', fmt='JPEG', size=(100, 100), content_type='image/jpeg')
+                photo = Photo.objects.create(
+                    owner=self.user_a,
+                    folder=child_folder,
+                    original_file=photo_file,
+                    original_filename='pic.jpg',
+                    file_format='JPEG',
+                    file_size=100,
+                    width=100,
+                    height=100,
+                )
+                photo.tags.add(tag)
+                photo_path = photo.original_file.path
+                self.assertTrue(os.path.isfile(avatar_path))
+                self.assertTrue(os.path.isfile(photo_path))
+
+                # Step 1: GET separate confirmation screen
+                resp_confirm_page = self.client_a.get(self.delete_url)
+                self.assertEqual(resp_confirm_page.status_code, 200)
+                self.assertContains(resp_confirm_page, 'Confirm Account Deletion')
+
+                # Missing confirmation checkbox -> rejected
+                resp_no_check = self.client_a.post(self.delete_url, {
+                    'current_password': self.password,
+                    'confirm_username': 'alice',
+                })
+                self.assertEqual(resp_no_check.status_code, 200)
+                self.assertTrue(self.UserModel.objects.filter(id=self.user_a.id).exists())
+
+                # Wrong confirmation username -> rejected
+                resp_wrong_user = self.client_a.post(self.delete_url, {
+                    'current_password': self.password,
+                    'confirm_username': 'wrongname',
+                    'confirm_delete': 'on',
+                })
+                self.assertEqual(resp_wrong_user.status_code, 200)
+                self.assertTrue(self.UserModel.objects.filter(id=self.user_a.id).exists())
+
+                # Wrong current password -> rejected
+                resp_wrong_pw = self.client_a.post(self.delete_url, {
+                    'current_password': 'NotThePassword1!',
+                    'confirm_username': 'alice',
+                    'confirm_delete': 'on',
+                })
+                self.assertEqual(resp_wrong_pw.status_code, 200)
+                self.assertTrue(self.UserModel.objects.filter(id=self.user_a.id).exists())
+
+                # Valid confirmation + reauth performs hard deletion & cleanup
+                user_a_id = self.user_a.id
+                resp_deleted = self.client_a.post(self.delete_url, {
+                    'current_password': self.password,
+                    'confirm_username': 'alice',
+                    'confirm_delete': 'on',
+                }, follow=True)
+                self.assertEqual(resp_deleted.status_code, 200)
+                self.assertRedirects(resp_deleted, self.login_url)
+                self.assertFalse(self.UserModel.objects.filter(id=user_a_id).exists())
+                self.assertFalse(UserPreference.objects.filter(user_id=user_a_id).exists())
+                self.assertFalse(UserProfile.objects.filter(user_id=user_a_id).exists())
+                self.assertFalse(Folder.objects.filter(owner_id=user_a_id).exists())
+                self.assertFalse(Photo.objects.filter(owner_id=user_a_id).exists())
+                self.assertFalse(Tag.objects.filter(owner_id=user_a_id).exists())
+                self.assertFalse(os.path.isfile(avatar_path))
+                self.assertFalse(os.path.isfile(photo_path))
+
+                # User B remains completely unaffected
+                self.assertTrue(self.UserModel.objects.filter(id=self.user_b.id).exists())
+
+    def test_rate_limiting_on_repeated_failed_password_attempts(self):
+        for _ in range(5):
+            resp = self.client_a.post(self.password_url, {
+                'old_password': 'WrongPassword!',
+                'new_password1': 'ValidNewPass99!',
+                'new_password2': 'ValidNewPass99!',
+            })
+            self.assertEqual(resp.status_code, 200)
+
+        resp_limited = self.client_a.post(self.password_url, {
+            'old_password': self.password,
+            'new_password1': 'ValidNewPass99!',
+            'new_password2': 'ValidNewPass99!',
+        })
+        self.assertEqual(resp_limited.status_code, 429)

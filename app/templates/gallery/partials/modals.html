@@ -13,6 +13,15 @@
           <label for="folder-name-input" class="form-label">FOLDER NAME</label>
           <input type="text" name="name" id="folder-name-input" class="form-input" placeholder="e.g. NEWCARPIX, Summer2026, Portraits" required autocomplete="off">
         </div>
+        <div class="form-group">
+          <label for="folder-parent-select" class="form-label">PARENT FOLDER (OPTIONAL)</label>
+          <select name="parent" id="folder-parent-select" class="form-select">
+            <option value="">None (Top-level folder)</option>
+            {% for opt in folder_options %}
+              <option value="{{ opt.id }}">{{ opt.full_path }}</option>
+            {% endfor %}
+          </select>
+        </div>
       </div>
       <div class="modal-footer">
         <button type="button" class="btn-secondary" id="add-folder-cancel">CANCEL</button>
@@ -36,9 +45,9 @@
         <div class="form-group">
           <label for="upload-target-folder" class="form-label">DESTINATION FOLDER</label>
           <select name="folder" id="upload-target-folder" class="form-select">
-            {% for f in folders %}
-              <option value="{{ f.id }}" {% if active_folder and active_folder.id == f.id %}selected{% endif %}>
-                {{ f.name }}
+            {% for opt in folder_options %}
+              <option value="{{ opt.id }}" {% if active_folder and active_folder.id == opt.id %}selected{% endif %}>
+                {{ opt.full_path }}
               </option>
             {% empty %}
               <option value="">Default Folder (Will be created)</option>
@@ -69,5 +78,23 @@
         <button type="submit" class="btn-solid-amber" id="upload-submit-btn">UPLOAD FILES</button>
       </div>
     </form>
+  </div>
+</div>
+
+<!-- Delete Folder Confirmation Modal -->
+<div class="modal-backdrop" id="delete-folder-modal" role="dialog" aria-modal="true" aria-labelledby="delete-folder-title">
+  <div class="modal-card">
+    <div class="modal-header">
+      <h3 class="modal-title" id="delete-folder-title">DELETE FOLDER</h3>
+      <button type="button" class="modal-close-btn" id="delete-folder-close" aria-label="Close">&times;</button>
+    </div>
+    <div class="modal-body">
+      <div id="delete-folder-error" class="form-error-banner" role="alert" hidden></div>
+      <p id="delete-folder-message" class="delete-folder-message"></p>
+    </div>
+    <div class="modal-footer">
+      <button type="button" class="btn-secondary" id="delete-folder-cancel">CANCEL</button>
+      <button type="button" class="btn-danger" id="delete-folder-confirm-btn">DELETE</button>
+    </div>
   </div>
 </div>

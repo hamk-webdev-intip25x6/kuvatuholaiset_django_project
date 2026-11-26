@@ -1,0 +1,56 @@
+{% for node in nodes %}
+  <li class="folder-tree-node"
+      role="treeitem"
+      aria-selected="{% if node.is_active %}true{% else %}false{% endif %}"
+      {% if node.has_children %}aria-expanded="{% if node.is_expanded %}true{% else %}false{% endif %}"{% endif %}
+      data-folder-id="{{ node.folder.id }}"
+      data-depth="{{ node.depth }}">
+    <div class="folder-item {% if node.is_active %}active{% endif %}">
+      {% if node.has_children %}
+        <button type="button"
+                class="folder-toggle-btn {% if node.is_expanded %}expanded{% endif %}"
+                data-folder-id="{{ node.folder.id }}"
+                aria-expanded="{% if node.is_expanded %}true{% else %}false{% endif %}"
+                aria-controls="folder-children-{{ node.folder.id }}"
+                aria-label="Toggle {{ node.folder.name }} subfolders"
+                title="Expand or collapse subfolders">
+          <svg class="folder-toggle-chevron" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <polyline points="9 18 15 12 9 6"></polyline>
+          </svg>
+        </button>
+      {% else %}
+        <span class="folder-toggle-spacer" aria-hidden="true"></span>
+      {% endif %}
+
+      <a href="{% url 'gallery:index' %}?folder={{ node.folder.id }}"
+         class="folder-item-left"
+         {% if node.is_active %}aria-current="page"{% endif %}>
+        <svg class="folder-icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"></path>
+        </svg>
+        <span class="folder-name" title="{{ node.full_path }}">{{ node.folder.name }}</span>
+      </a>
+
+      <button type="button"
+              class="delete-folder-btn"
+              data-folder-id="{{ node.folder.id }}"
+              data-folder-name="{{ node.folder.name }}"
+              title="Delete folder"
+              aria-label="Delete folder {{ node.folder.name }}">
+        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <polyline points="3 6 5 6 21 6"></polyline>
+          <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path>
+        </svg>
+      </button>
+    </div>
+
+    {% if node.has_children %}
+      <ul class="folder-tree-children"
+          id="folder-children-{{ node.folder.id }}"
+          role="group"
+          {% if not node.is_expanded %}hidden{% endif %}>
+        {% include 'gallery/partials/folder_tree_node.html' with nodes=node.children %}
+      </ul>
+    {% endif %}
+  </li>
+{% endfor %}

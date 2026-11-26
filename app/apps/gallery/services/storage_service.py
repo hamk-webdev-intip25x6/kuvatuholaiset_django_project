@@ -42,6 +42,15 @@ def upload_thumbnail_to(instance, filename):
     return generate_user_media_path(instance, filename, 'thumbnails', target_ext='.jpg')
 
 
+def upload_profile_picture_to(instance, filename):
+    """Path callable for UserProfile.profile_picture under user-partitioned storage."""
+    user_id = instance.user_id or (instance.user.id if hasattr(instance, 'user') and instance.user else 'unknown')
+    ext = os.path.splitext(filename)[1].lower() or '.jpg'
+    unique_token = uuid.uuid4().hex
+    year_month = timezone.now().strftime('%Y/%m')
+    return f"users/{user_id}/profile/{year_month}/{unique_token}{ext}"
+
+
 def validate_user_media_access(user, path):
     """
     Strict security validation for user media requests:

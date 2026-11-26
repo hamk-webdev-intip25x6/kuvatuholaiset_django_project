@@ -3,9 +3,11 @@ from .models import Folder, Tag, Photo
 
 @admin.register(Folder)
 class FolderAdmin(admin.ModelAdmin):
-    list_display = ('name', 'owner', 'created_at', 'updated_at')
+    list_display = ('name', 'parent', 'owner', 'created_at', 'updated_at')
     search_fields = ('name', 'owner__username')
     list_filter = ('created_at',)
+    list_select_related = ('owner', 'parent')
+    raw_id_fields = ('parent',)
 
 @admin.register(Tag)
 class TagAdmin(admin.ModelAdmin):

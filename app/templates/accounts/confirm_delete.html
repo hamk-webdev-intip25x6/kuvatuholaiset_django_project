@@ -1,0 +1,84 @@
+{% extends 'base.html' %}
+{% load static %}
+
+{% block title %}Confirm Account Deletion — Sane Gallery{% endblock %}
+
+{% block content %}
+<div class="auth-page">
+  <div class="auth-card settings-card-danger" style="max-width: 480px;">
+    <div class="auth-header">
+      <div class="brand-badge">SG</div>
+      <h1 class="auth-title">Confirm Account Deletion</h1>
+      <p class="auth-subtitle">
+        This will permanently delete account <strong>{{ request.user.username }}</strong> and all folders, photos, tags, and profile data. This cannot be undone.
+      </p>
+    </div>
+
+    {% if messages %}
+      <div class="settings-messages" aria-live="polite">
+        {% for message in messages %}
+          <div class="settings-alert {% if 'error' in message.tags %}settings-alert-error{% else %}settings-alert-info{% endif %}" role="alert">
+            {{ message }}
+          </div>
+        {% endfor %}
+      </div>
+    {% endif %}
+
+    <form method="post" action="{% url 'account_delete' %}" id="confirm-delete-account-form" class="settings-form">
+      {% csrf_token %}
+
+      <div class="form-group">
+        <label for="{{ form.current_password.id_for_label }}" class="form-label">CURRENT PASSWORD</label>
+        <input type="password"
+               name="{{ form.current_password.html_name }}"
+               id="{{ form.current_password.id_for_label }}"
+               class="form-input"
+               autocomplete="current-password"
+               {% if form.current_password.errors %}aria-invalid="true"{% endif %}
+               required>
+        {% for error in form.current_password.errors %}
+          <div class="field-error" role="alert">{{ error }}</div>
+        {% endfor %}
+      </div>
+
+      <div class="form-group">
+        <label for="{{ form.confirm_username.id_for_label }}" class="form-label">TYPE "{{ request.user.username }}" TO CONFIRM</label>
+        <input type="text"
+               name="{{ form.confirm_username.html_name }}"
+               id="{{ form.confirm_username.id_for_label }}"
+               value="{{ form.confirm_username.value|default:'' }}"
+               class="form-input"
+               autocomplete="off"
+               {% if form.confirm_username.errors %}aria-invalid="true"{% endif %}
+               required>
+        {% for error in form.confirm_username.errors %}
+          <div class="field-error" role="alert">{{ error }}</div>
+        {% endfor %}
+      </div>
+
+      <div class="form-group">
+        <label class="form-checkbox-row" for="{{ form.confirm_delete.id_for_label }}">
+          <input type="checkbox"
+                 name="{{ form.confirm_delete.html_name }}"
+                 id="{{ form.confirm_delete.id_for_label }}"
+                 {% if form.confirm_delete.value %}checked{% endif %}
+                 required>
+          <span>{{ form.confirm_delete.label }}</span>
+        </label>
+        {% for error in form.confirm_delete.errors %}
+          <div class="field-error" role="alert">{{ error }}</div>
+        {% endfor %}
+      </div>
+
+      {% for error in form.non_field_errors %}
+        <div class="field-error" role="alert">{{ error }}</div>
+      {% endfor %}
+
+      <div class="settings-card-actions" style="justify-content: space-between;">
+        <a href="{% url 'account_settings' %}" class="btn-secondary settings-back-link">CANCEL</a>
+        <button type="submit" class="btn-danger" id="confirm-delete-submit-btn">PERMANENTLY DELETE ACCOUNT</button>
+      </div>
+    </form>
+  </div>
+</div>
+{% endblock %}
