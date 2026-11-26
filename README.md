@@ -71,10 +71,11 @@ erDiagram
    - **Hardened Protected Media Serving:** Fast $O(1)$ partition isolation, path traversal guards, and database ownership verification before serving media files.
 
 2. **Scalable Folder Structure & Service Architecture:**
-   - Scalable `apps/` directory housing domain modules (`apps/accounts`, `apps/gallery`).
-   - Modular settings (`config/settings/base.py`, `development.py`, `production.py`) for local development and hardened Azure cloud deployment.
-   - Dedicated service layer (`apps/gallery/services/` for `image_processor.py` and `storage_service.py`).
-   - Split dependencies (`requirements/base.txt`, `development.txt`, `production.txt`).
+   - Dedicated `app/` Django project directory containing `manage.py`, `config/`, `apps/`, `templates/`, and `static/`.
+   - Scalable `app/apps/` directory housing domain modules (`app/apps/accounts`, `app/apps/gallery`).
+   - Modular settings (`app/config/settings/base.py`, `development.py`, `production.py`) for local development and hardened Azure cloud deployment.
+   - Dedicated service layer (`app/apps/gallery/services/` for `image_processor.py` and `storage_service.py`).
+   - Split dependencies at the repository root (`requirements/base.txt`, `development.txt`, `production.txt`).
    - Permanent agent change tracking via `HISTORY.md`.
 
 2. **Image & Camera RAW Pipeline:**
@@ -131,7 +132,9 @@ cp .env.example .env
 ```
 
 ### 3. Database Migrations
+Run Django management commands from the `app/` subdirectory (or pass `app/manage.py` from the repository root):
 ```bash
+cd app
 python manage.py migrate
 ```
 
@@ -150,8 +153,12 @@ Visit `http://127.0.0.1:8000/` in your browser.
 ---
 
 ## Running Automated Tests
-Run the test suite covering authentication, multi-tenant isolation, uploads, RAW conversion, image transforms, search, sorting, UUID user partitioning, and path traversal defenses:
+Run the test suite covering authentication, multi-tenant isolation, uploads, RAW conversion, image transforms, search, sorting, UUID user partitioning, and path traversal defenses (from `app/`):
 ```bash
+cd app
 python manage.py test
 ```
-Ran 26 tests: **OK (100% Pass)**.
+Or from the repository root:
+```bash
+python app/manage.py test
+```

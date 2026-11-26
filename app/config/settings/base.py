@@ -3,7 +3,7 @@ import sys
 from pathlib import Path
 
 # Build paths inside the project like this: BASE_DIR / 'subdir'.
-# BASE_DIR points to the project root directory
+# BASE_DIR points to the Django project root directory (app/)
 BASE_DIR = Path(__file__).resolve().parent.parent.parent
 
 # Register 'apps' directory in Python sys.path so apps are imported cleanly

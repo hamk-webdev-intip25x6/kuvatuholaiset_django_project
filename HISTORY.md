@@ -136,3 +136,29 @@ This log provides a human-readable, chronological record of all changes, directi
 - **Negative Margin Desktop Sidebar Animation:** Using `margin-left: -240px;` on a flex child allows the `.main-content` pane to dynamically expand to 100% viewport width with hardware-accelerated CSS transitions, avoiding layout reflows or absolute positioning hacks.
 - **Tab Segmented Control vs. Toggle Button:** A single button alternating between "PHOTOS" and "FAVOURITES" causes confusion regarding the current viewing state vs. the target action. An explicit tab strip showing `ALL (X)` and `FAVOURITES (Y)` makes the current scope unmistakable and provides instant affordance.
 - **Event Propagation Guard for Card Actions:** Clicking a favourite star must not trigger the card's container `click` handler which opens the Lightbox. `e.stopPropagation()` and `e.preventDefault()` isolate the action cleanly, giving users high-efficiency curation.
+
+
+---
+
+## [2026-11-26] - Move Django Project Beneath Dedicated `app/` Subdirectory
+
+### 1. User Directive & Intent Reflection
+- **What the user asked:**
+  - Move the Django project (`manage.py`, `config/`, `apps/`, `templates/`, `static/`) beneath a dedicated `app/` subdirectory while keeping `.git/`, `.gitignore`, `AGENTS.md`, `README.md`, `requirements.txt` / `requirements/`, and CI/environment configuration at the repository root.
+  - Update all affected paths, CI/CD workflows, and documentation without changing application behavior, renaming Django apps or database tables, generating unnecessary migrations, or exposing secrets.
+
+### 2. Actions Taken (What Was Done)
+1. **Relocated Django Project Files into `app/`:**
+   - Moved `manage.py`, `config/`, `apps/`, `templates/`, and `static/` into `app/`.
+   - Moved untracked local runtime `db.sqlite3` and `media/` into `app/` to align with `BASE_DIR` (`app/`).
+2. **Updated Configuration & CI/CD Paths:**
+   - Updated `.github/workflows/django.yml` to execute `python manage.py test` with `working-directory: app` while keeping `pip install -r requirements.txt` at the repository root.
+   - Added `staticfiles/` to `.gitignore` and clarified comments in `.env.example` and `app/config/settings/base.py`.
+3. **Updated Documentation & Logs:**
+   - Updated `README.md`, `AGENTS.md`, `PLAN.md`, and `HISTORY.md` to reflect the `app/` project layout and command invocation paths.
+4. **Verification:**
+   - Ran Django system checks, migration check (`makemigrations --check --dry-run`), staticfile resolution check, and the full 28-test suite from `app/` and repository root (`python app/manage.py ...`).
+
+### 3. Rationale & Architecture Decisions (Why It Was Done)
+- **Clean Separation of Repository Root vs. Application Root:** Isolating Django source, templates, and static assets under `app/` keeps the repository root clean for packaging, documentation, environment templates, and CI/CD or infrastructure files.
+- **Zero Behavior or Schema Drift:** Because `manage.py`, `wsgi.py`, `asgi.py`, and `config/settings/base.py` compute `BASE_DIR` relative to `__file__`, `BASE_DIR` and `APPS_DIR` automatically resolve to `app/` and `app/apps/`, preserving `config.settings`, `accounts`, and `gallery` module paths, URL routing, and migration history unchanged.

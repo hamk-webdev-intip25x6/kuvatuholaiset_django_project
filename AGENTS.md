@@ -15,7 +15,6 @@
 
 ## Repository Structure
 ```text
-├── manage.py
 ├── requirements.txt         # Points to requirements/development.txt
 ├── requirements/
 │   ├── base.txt             # Shared dependencies (Django, Pillow, rawpy, numpy, exifread)
@@ -26,39 +25,41 @@
 ├── HISTORY.md               # Mandatory AI agent change, intent & rationale history log
 ├── PLAN.md                  # Milestone tracker & architectural decision log
 ├── README.md                # Project documentation, quickstart & ERD
-├── config/                  # Django project root orchestration
-│   ├── urls.py              # Root URL router
-│   ├── wsgi.py              # WSGI entrypoint with apps/ path injection
-│   ├── asgi.py              # ASGI entrypoint with apps/ path injection
-│   └── settings/            # Modular settings package
-│       ├── __init__.py      # Auto-loads development or production based on environment
-│       ├── base.py          # Shared settings, installed apps, apps/ sys.path injection
-│       ├── development.py   # Local SQLite & debug configuration
-│       └── production.py    # Azure production security, PostgreSQL, SSL, HSTS, secure cookies
-├── apps/                    # Scalable domain application package
-│   ├── __init__.py
-│   ├── accounts/            # User registration, login, logout views & templates
-│   └── gallery/             # Core models, upload/RAW pipeline, folder/photo/tag views & JSON endpoints
-│       ├── models.py        # Folder, Photo, Tag models with UUID user-partitioned upload paths
-│       ├── services/
-│       │   ├── image_processor.py # RAW decoding, EXIF parsing, thumbnail & preview generation
-│       │   └── storage_service.py # UUID path generators & O(1) media security validation
-│       ├── forms.py         # Validated upload, folder, and metadata forms
-│       ├── views.py         # Gallery views, JSON endpoints & protected media serving
-│       └── tests/           # Unit & integration tests (auth, isolation, uploads, sorting/filtering)
-├── static/
-│   ├── css/
-│   │   ├── tokens.css       # Dark & Light theme CSS variables, typography, spacing
-│   │   └── gallery.css      # Responsive sidebar, grid, dropdowns, lightbox, auth pages
-│   └── js/
-│       ├── gallery.js       # Sidebar drawer, theme toggle, live filter/sort, upload & tag actions
-│       └── viewer.js        # Lightbox modal: zoom, loupe, rotate CCW/CW, pan, touch & keyboard support
-├── media/                   # User media directory (local development)
-│   └── users/<user_id>/     # Strict per-user partitioning: originals/, previews/, thumbnails/
-└── templates/
-    ├── base.html
-    ├── accounts/            # login.html, register.html
-    └── gallery/             # index.html, partials (grid, lightbox, modals)
+└── app/                     # Dedicated Django application subdirectory
+    ├── manage.py
+    ├── config/              # Django project root orchestration
+    │   ├── urls.py          # Root URL router
+    │   ├── wsgi.py          # WSGI entrypoint with apps/ path injection
+    │   ├── asgi.py          # ASGI entrypoint with apps/ path injection
+    │   └── settings/        # Modular settings package
+    │       ├── __init__.py  # Auto-loads development or production based on environment
+    │       ├── base.py      # Shared settings, installed apps, apps/ sys.path injection
+    │       ├── development.py # Local SQLite & debug configuration
+    │       └── production.py  # Azure production security, PostgreSQL, SSL, HSTS, secure cookies
+    ├── apps/                # Scalable domain application package
+    │   ├── __init__.py
+    │   ├── accounts/        # User registration, login, logout views & templates
+    │   └── gallery/         # Core models, upload/RAW pipeline, folder/photo/tag views & JSON endpoints
+    │       ├── models.py    # Folder, Photo, Tag models with UUID user-partitioned upload paths
+    │       ├── services/
+    │       │   ├── image_processor.py # RAW decoding, EXIF parsing, thumbnail & preview generation
+    │       │   └── storage_service.py # UUID path generators & O(1) media security validation
+    │       ├── forms.py     # Validated upload, folder, and metadata forms
+    │       ├── views.py     # Gallery views, JSON endpoints & protected media serving
+    │       └── tests/       # Unit & integration tests (auth, isolation, uploads, sorting/filtering)
+    ├── static/
+    │   ├── css/
+    │   │   ├── tokens.css   # Dark & Light theme CSS variables, typography, spacing
+    │   │   └── gallery.css  # Responsive sidebar, grid, dropdowns, lightbox, auth pages
+    │   └── js/
+    │       ├── gallery.js   # Sidebar drawer, theme toggle, live filter/sort, upload & tag actions
+    │       └── viewer.js    # Lightbox modal: zoom, loupe, rotate CCW/CW, pan, touch & keyboard support
+    ├── media/               # User media directory (local development)
+    │   └── users/<user_id>/ # Strict per-user partitioning: originals/, previews/, thumbnails/
+    └── templates/
+        ├── base.html
+        ├── accounts/        # login.html, register.html
+        └── gallery/         # index.html, partials (grid, lightbox, modals)
 ```
 
 ## UI & Visual Design Specifications (Reference Parity)
@@ -104,7 +105,7 @@ Match the clean, high-contrast studio interface shown in the project screenshots
 
 ## Workflow & Verification Rules
 1. Read `PLAN.md` at the start of every task and execute the next unchecked milestone step-by-step.
-2. Run `python manage.py check` and `python manage.py test` after every backend or model change.
+2. Run `python app/manage.py check` and `python app/manage.py test` (or run inside `app/`) after every backend or model change.
 3. Keep `PLAN.md` checkboxes and the **Decision & Progress Log** up to date as milestones are completed.
 4. **Mandatory History Tracking (`HISTORY.md`):** Every AI agent working on this codebase MUST update `HISTORY.md` upon every change. The log entry must document:
    - **User Directive & Intent Reflection:** What the user asked and what requirements were established.
