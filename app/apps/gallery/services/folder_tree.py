@@ -56,6 +56,24 @@ def build_folder_tree(user, active_folder=None, expanded_ids=None, max_folders=M
     for key in children_map:
         children_map[key].sort(key=lambda f: (f.name.lower(), f.name))
 
+    if not truncated:
+        root_folders = list(children_map.get(None, []))
+    else:
+        root_folders = sorted(
+            Folder.objects.filter(owner=user, parent__isnull=True).annotate(photo_count=Count('photos')),
+            key=lambda f: (f.name.lower(), f.name),
+        )
+
+    active_children = []
+    if active_folder is not None and active_folder.owner_id == user.id:
+        if not truncated:
+            active_children = list(children_map.get(active_folder.id, []))
+        else:
+            active_children = sorted(
+                Folder.objects.filter(owner=user, parent=active_folder).annotate(photo_count=Count('photos')),
+                key=lambda f: (f.name.lower(), f.name),
+            )
+
     roots = []
     options = []
     visited = set()
@@ -104,6 +122,8 @@ def build_folder_tree(user, active_folder=None, expanded_ids=None, max_folders=M
     return {
         'tree': roots,
         'options': options,
+        'root_folders': root_folders,
+        'active_children': active_children,
         'truncated': truncated,
         'limit': max_folders,
         'total_count': total_count,

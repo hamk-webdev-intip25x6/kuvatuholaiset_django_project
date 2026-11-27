@@ -146,6 +146,13 @@ def index_view(request):
     # Prefetch tags
     photos = photos_qs.select_related('folder').prefetch_related('tags')
 
+    if all_media_mode:
+        child_folders = []
+    elif active_folder is not None:
+        child_folders = tree_data['active_children']
+    else:
+        child_folders = tree_data['root_folders']
+
     context = {
         'folders': folders,
         'folder_tree': tree_data['tree'],
@@ -155,6 +162,7 @@ def index_view(request):
         'folder_tree_total': tree_data['total_count'],
         'active_folder': active_folder,
         'active_folder_ancestors': active_folder_ancestors,
+        'child_folders': child_folders,
         'all_media_mode': all_media_mode,
         'photos': photos,
         'photos_count': photos.count(),

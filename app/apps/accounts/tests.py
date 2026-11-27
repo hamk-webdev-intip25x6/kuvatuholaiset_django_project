@@ -215,6 +215,14 @@ class AccountSettingsTests(TestCase):
 
         resp_gallery = self.client_a.get(reverse('gallery:index'))
         self.assertContains(resp_gallery, self.settings_url)
+        self.assertNotContains(resp_gallery, 'class="scrollable-page"')
+
+        # Settings & delete confirmation pages opt into document-level vertical scrolling
+        self.assertContains(resp_settings, 'class="scrollable-page"')
+        self.assertContains(resp_settings, 'id="request-delete-account-link"')
+        resp_delete = self.client_a.get(self.delete_url)
+        self.assertEqual(resp_delete.status_code, 200)
+        self.assertContains(resp_delete, 'class="scrollable-page"')
 
     def test_change_username_success_and_validation(self):
         # Success

@@ -433,3 +433,91 @@ class FolderHierarchyViewAndDeletionTests(TestCase):
                 html,
             )
         self.assertIn(f'<span class="breadcrumb-current">{leaf.name.upper()}</span>', html)
+
+    def test_immediate_child_folders_displayed_in_main_content_and_isolated(self):
+        with tempfile.TemporaryDirectory() as tmp_media:
+            with override_settings(MEDIA_ROOT=tmp_media):
+                parent = Folder.objects.create(owner=self.user_a, name='Expeditions')
+                child_empty = Folder.objects.create(owner=self.user_a, name='EmptyChild', parent=parent)
+                child_with_photo = Folder.objects.create(owner=self.user_a, name='ActiveChild', parent=parent)
+                grandchild = Folder.objects.create(owner=self.user_a, name='DeepGrandchild', parent=child_with_photo)
+                bob_folder = Folder.objects.create(owner=self.user_b, name='BobHiddenFolder')
+
+                self._create_photo(self.user_a, parent, 'parent_shot.jpg')
+                self._create_photo(self.user_a, child_with_photo, 'child_shot.jpg')
+
+                # 1. Opening Parent shows immediate children (including empty) + Parent's photo, but NOT grandchild or Bob's folder
+                resp_parent = self.client_a.get(f"{self.index_url}?folder={parent.id}")
+                self.assertEqual(resp_parent.status_code, 200)
+                html_parent = resp_parent.content.decode('utf-8')
+                grid_match = re.search(r'<div class="folder-grid" id="child-folders-grid">(.*?)</div>\s*</section>', html_parent, re.S)
+                self.assertIsNotNone(grid_match)
+                child_grid_html = grid_match.group(1)
+
+                self.assertIn(f'href="{self.index_url}?folder={child_empty.id}"', child_grid_html)
+                self.assertIn('EmptyChild', child_grid_html)
+                self.assertIn('0 photos', child_grid_html.lower())
+                self.assertIn(f'href="{self.index_url}?folder={child_with_photo.id}"', child_grid_html)
+                self.assertIn('ActiveChild', child_grid_html)
+                self.assertIn('1 photo', child_grid_html.lower())
+                self.assertNotIn('DeepGrandchild', child_grid_html)
+                self.assertNotIn('BobHiddenFolder', html_parent)
+                self.assertIn('parent_shot.jpg', html_parent)
+                self.assertIn('id="main-photo-grid"', html_parent)
+
+                # 2. Opening ActiveChild reveals DeepGrandchild as an immediate child folder card
+                resp_child = self.client_a.get(f"{self.index_url}?folder={child_with_photo.id}")
+                self.assertEqual(resp_child.status_code, 200)
+                html_child = resp_child.content.decode('utf-8')
+                self.assertIn(f'href="{self.index_url}?folder={grandchild.id}"', html_child)
+                self.assertIn('DeepGrandchild', html_child)
+                self.assertIn('child_shot.jpg', html_child)
+
+                # 3. Folder with child folders and 0 direct photos still shows child folder cards without empty-photo banner
+                parent_no_photos = Folder.objects.create(owner=self.user_a, name='ContainerOnly')
+                sub_only = Folder.objects.create(owner=self.user_a, name='NestedEmpty', parent=parent_no_photos)
+                resp_container = self.client_a.get(f"{self.index_url}?folder={parent_no_photos.id}")
+                self.assertEqual(resp_container.status_code, 200)
+                html_container = resp_container.content.decode('utf-8')
+                self.assertIn(f'href="{self.index_url}?folder={sub_only.id}"', html_container)
+                self.assertIn('NestedEmpty', html_container)
+                self.assertNotIn('NO PHOTOS IN THIS FOLDER', html_container)
+
+                # 4. Leaf folder with no children and no photos keeps empty state
+                resp_empty = self.client_a.get(f"{self.index_url}?folder={child_empty.id}")
+                self.assertEqual(resp_empty.status_code, 200)
+                self.assertNotIn('id="child-folders-grid"', resp_empty.content.decode('utf-8'))
+                self.assertContains(resp_empty, 'NO PHOTOS IN THIS FOLDER')
+
+                # 5. User B cannot view User A's folder or its child cards
+                resp_bob = self.client_b.get(f"{self.index_url}?folder={parent.id}")
+                self.assertEqual(resp_bob.status_code, 404)
+                self.assertFalse(Folder.objects.filter(id=bob_folder.id, parent=parent).exists())
+
+                # 6. Library root shows all main (top-level) folders for User A, not nested children or Bob's folders
+                resp_root = self.client_a.get(self.index_url)
+                self.assertEqual(resp_root.status_code, 200)
+                html_root = resp_root.content.decode('utf-8')
+                root_grid_match = re.search(r'<div class="folder-grid" id="child-folders-grid">(.*?)</div>\s*</section>', html_root, re.S)
+                self.assertIsNotNone(root_grid_match)
+                root_grid_html = root_grid_match.group(1)
+
+                self.assertIn('FOLDERS (2)', html_root)
+                self.assertIn(f'href="{self.index_url}?folder={parent.id}"', root_grid_html)
+                self.assertIn('Expeditions', root_grid_html)
+                self.assertIn(f'href="{self.index_url}?folder={parent_no_photos.id}"', root_grid_html)
+                self.assertIn('ContainerOnly', root_grid_html)
+                self.assertNotIn('EmptyChild', root_grid_html)
+                self.assertNotIn('ActiveChild', root_grid_html)
+                self.assertNotIn('DeepGrandchild', root_grid_html)
+                self.assertNotIn('BobHiddenFolder', html_root)
+                self.assertNotIn('Select a folder in the sidebar to inspect its media.', html_root)
+
+                # 7. Library root for a user with no folders still shows empty-state prompt
+                user_c = User.objects.create_user(username='charlie', password='Password123!')
+                client_c = Client()
+                self.assertTrue(client_c.login(username='charlie', password='Password123!'))
+                resp_c_root = client_c.get(self.index_url)
+                self.assertEqual(resp_c_root.status_code, 200)
+                self.assertNotIn('id="child-folders-grid"', resp_c_root.content.decode('utf-8'))
+                self.assertContains(resp_c_root, 'Select a folder in the sidebar to inspect its media.')

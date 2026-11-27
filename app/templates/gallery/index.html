@@ -28,9 +28,12 @@
 
       <!-- Scrollable Gallery Body -->
       <div class="gallery-scroll-pane">
+        {% if child_folders %}
+          {% include 'gallery/partials/child_folders.html' %}
+        {% endif %}
         {% if photos %}
           {% include 'gallery/partials/grid.html' %}
-        {% else %}
+        {% elif not child_folders %}
           {% include 'gallery/partials/empty_state.html' %}
         {% endif %}
       </div>

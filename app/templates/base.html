@@ -9,7 +9,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=5.0">
   <title>{% block title %}Sane Gallery{% endblock %}</title>
   <link rel="stylesheet" href="{% static 'css/tokens.css' %}?v=20261127b">
-  <link rel="stylesheet" href="{% static 'css/gallery.css' %}?v=20261127b">
+  <link rel="stylesheet" href="{% static 'css/gallery.css' %}?v=20261127d">
   <script>
     // Inline theme initializer to prevent flash of unstyled theme
     (function() {
@@ -29,7 +29,7 @@
   </script>
   {% block extra_head %}{% endblock %}
 </head>
-<body>
+<body class="{% block body_class %}{% endblock %}">
   {% if messages %}
     <div class="toast-container" id="toast-container">
       {% for message in messages %}
