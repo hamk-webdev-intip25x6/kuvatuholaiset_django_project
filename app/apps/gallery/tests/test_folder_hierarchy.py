@@ -386,9 +386,18 @@ class FolderHierarchyViewAndDeletionTests(TestCase):
             html_leaf,
             rf'<a[^>]*href="{re.escape(self.index_url)}"[^>]*class="breadcrumb-root"[^>]*>\s*LIBRARY\s*</a>',
         )
-        self.assertContains(resp_leaf, f'href="{self.index_url}?folder={root_a.id}" class="breadcrumb-ancestor"')
-        self.assertContains(resp_leaf, f'href="{self.index_url}?folder={child_a.id}" class="breadcrumb-ancestor"')
-        self.assertContains(resp_leaf, '<span class="breadcrumb-current">KYOTO</span>')
+        self.assertRegex(
+            html_leaf,
+            rf'<a[^>]*href="{re.escape(self.index_url)}\?folder={root_a.id}"[^>]*class="breadcrumb-ancestor"',
+        )
+        self.assertRegex(
+            html_leaf,
+            rf'<a[^>]*href="{re.escape(self.index_url)}\?folder={child_a.id}"[^>]*class="breadcrumb-ancestor"',
+        )
+        self.assertRegex(
+            html_leaf,
+            rf'<span[^>]*class="breadcrumb-current"[^>]*data-folder-id="{leaf_a.id}"[^>]*>KYOTO</span>',
+        )
 
         # All Media view also renders clickable Library root link
         resp_all = self.client_a.get(f"{self.index_url}?folder=all")
@@ -428,11 +437,14 @@ class FolderHierarchyViewAndDeletionTests(TestCase):
         self.assertIn('<nav class="breadcrumb-trail" aria-label="Breadcrumb">', html)
         self.assertIn(f'<a href="{self.index_url}" class="breadcrumb-root" draggable="false">LIBRARY</a>', html)
         for ancestor in folders[:-1]:
-            self.assertIn(
-                f'<a href="{self.index_url}?folder={ancestor.id}" class="breadcrumb-ancestor" draggable="false">{ancestor.name.upper()}</a>',
+            self.assertRegex(
                 html,
+                rf'<a[^>]*href="{re.escape(self.index_url)}\?folder={ancestor.id}"[^>]*class="breadcrumb-ancestor"[^>]*data-folder-id="{ancestor.id}"[^>]*draggable="false">{re.escape(ancestor.name.upper())}</a>',
             )
-        self.assertIn(f'<span class="breadcrumb-current">{leaf.name.upper()}</span>', html)
+        self.assertRegex(
+            html,
+            rf'<span[^>]*class="breadcrumb-current"[^>]*data-folder-id="{leaf.id}"[^>]*>{re.escape(leaf.name.upper())}</span>',
+        )
 
     def test_immediate_child_folders_displayed_in_main_content_and_isolated(self):
         with tempfile.TemporaryDirectory() as tmp_media:
@@ -598,3 +610,220 @@ class PhotoSelectionModeUiTests(TestCase):
                 self.assertNotIn('id="photo-clear-all-btn"', empty_html)
                 self.assertNotIn('id="photo-move-selected-btn"', empty_html)
                 self.assertNotIn('id="photo-delete-selected-btn"', empty_html)
+
+    def test_sidebar_folder_three_dot_action_menu_replaces_direct_trash_icon(self):
+        resp = self.client.get(self.index_url)
+        self.assertEqual(resp.status_code, 200)
+        html = resp.content.decode('utf-8')
+
+        for folder in (self.folder, self.empty_folder):
+            self.assertRegex(
+                html,
+                rf'<button[^>]*class="folder-actions-btn"[^>]*data-folder-id="{folder.id}"[^>]*aria-haspopup="menu"[^>]*aria-expanded="false"[^>]*aria-label="Open actions for {re.escape(folder.name)}"',
+            )
+            self.assertRegex(
+                html,
+                rf'<div[^>]*class="folder-actions-dropdown"[^>]*id="folder-actions-menu-{folder.id}"[^>]*role="menu"[^>]*\bhidden\b',
+            )
+            self.assertRegex(
+                html,
+                rf'<button[^>]*class="folder-action-menu-item folder-action-add-child add-child-folder-btn"[^>]*role="menuitem"[^>]*data-folder-id="{folder.id}"[^>]*data-folder-name="{re.escape(folder.name)}"',
+            )
+            self.assertRegex(
+                html,
+                rf'<button[^>]*class="folder-action-menu-item folder-action-rename rename-folder-btn"[^>]*role="menuitem"[^>]*data-folder-id="{folder.id}"[^>]*data-folder-name="{re.escape(folder.name)}"',
+            )
+            self.assertRegex(
+                html,
+                rf'<button[^>]*class="folder-action-menu-item folder-action-delete delete-folder-btn"[^>]*role="menuitem"[^>]*data-folder-id="{folder.id}"[^>]*data-folder-name="{re.escape(folder.name)}"',
+            )
+
+        self.assertIn('id="rename-folder-modal"', html)
+        self.assertIn('id="add-child-folder-modal"', html)
+        # Direct standalone trash icon button should no longer be rendered outside the dropdown menu
+        self.assertNotIn('aria-label="Delete folder ', html)
+
+    def test_rename_folder_endpoint_validation_authorization_and_contents(self):
+        with tempfile.TemporaryDirectory() as tmp_media:
+            with override_settings(MEDIA_ROOT=tmp_media):
+                parent = Folder.objects.create(owner=self.user, name='Trips')
+                sibling = Folder.objects.create(owner=self.user, name='Existing', parent=parent)
+                target = Folder.objects.create(owner=self.user, name='Kyoto', parent=parent)
+                photo = self._create_photo('temple.jpg')
+                photo.folder = target
+                photo.save(update_fields=['folder'])
+
+                update_url = reverse('gallery:folder_update', kwargs={'pk': target.id})
+
+                # 1. Anonymous, GET, and missing CSRF rejected
+                anon = Client()
+                self.assertEqual(anon.post(update_url, {'name': 'Osaka'}).status_code, 302)
+                self.assertEqual(self.client.get(update_url).status_code, 405)
+
+                csrf_client = Client(enforce_csrf_checks=True)
+                self.assertTrue(csrf_client.login(username='selector', password='Password123!'))
+                self.assertEqual(csrf_client.post(update_url, {'name': 'Osaka'}).status_code, 403)
+
+                # 2. Unauthorized user cannot rename another user's folder
+                other_user = User.objects.create_user(username='intruder', password='Password123!')
+                other_client = Client()
+                self.assertTrue(other_client.login(username='intruder', password='Password123!'))
+                resp_other = other_client.post(
+                    update_url,
+                    {'name': 'Stolen'},
+                    HTTP_X_REQUESTED_WITH='XMLHttpRequest',
+                )
+                self.assertEqual(resp_other.status_code, 404)
+                target.refresh_from_db()
+                self.assertEqual(target.name, 'Kyoto')
+
+                # 3. Empty, oversized, duplicate sibling, and filesystem path names rejected
+                for bad_name in [
+                    '',
+                    '   ',
+                    'x' * 256,
+                    'existing',
+                    '/etc/passwd',
+                    'C:\\Windows\\System32',
+                    'sub/folder',
+                    'sub\\folder',
+                    '..',
+                    '.',
+                ]:
+                    resp_bad = self.client.post(
+                        update_url,
+                        {'name': bad_name},
+                        HTTP_X_REQUESTED_WITH='XMLHttpRequest',
+                    )
+                    self.assertEqual(resp_bad.status_code, 400, f"Expected 400 for name {bad_name!r}")
+                    self.assertFalse(resp_bad.json()['success'])
+                    target.refresh_from_db()
+                    self.assertEqual(target.name, 'Kyoto')
+
+                # 4. Valid rename trims whitespace, preserves parent & photo contents, and updates breadcrumb
+                resp_ok = self.client.post(
+                    update_url,
+                    {'name': '  Kyoto Spring  '},
+                    HTTP_X_REQUESTED_WITH='XMLHttpRequest',
+                )
+                self.assertEqual(resp_ok.status_code, 200)
+                data = resp_ok.json()
+                self.assertTrue(data['success'])
+                self.assertEqual(data['name'], 'Kyoto Spring')
+                self.assertEqual(data['parent_id'], parent.id)
+
+                target.refresh_from_db()
+                self.assertEqual(target.name, 'Kyoto Spring')
+                self.assertEqual(target.parent_id, parent.id)
+                photo.refresh_from_db()
+                self.assertEqual(photo.folder_id, target.id)
+                self.assertEqual(sibling.name, 'Existing')
+
+                # Breadcrumb exposes data-folder-id for live updates and renders updated name
+                resp_page = self.client.get(f"{self.index_url}?folder={target.id}")
+                self.assertEqual(resp_page.status_code, 200)
+                page_html = resp_page.content.decode('utf-8')
+                self.assertIn(f'data-folder-id="{parent.id}"', page_html)
+                self.assertIn(f'<span class="breadcrumb-current" data-folder-id="{target.id}">KYOTO SPRING</span>', page_html)
+
+    def test_add_child_folder_endpoint_validation_authorization_and_grids(self):
+        parent = Folder.objects.create(owner=self.user, name='Projects')
+        existing_child = Folder.objects.create(owner=self.user, name='ExistingChild', parent=parent)
+        other_user = User.objects.create_user(username='other_creator', password='Password123!')
+        other_folder = Folder.objects.create(owner=other_user, name='OtherRoot')
+
+        create_url = reverse('gallery:folder_create')
+
+        # 1. Anonymous, GET, and missing CSRF rejected
+        anon = Client()
+        self.assertEqual(anon.post(create_url, {'name': 'Child', 'parent': parent.id}).status_code, 302)
+        self.assertEqual(self.client.get(create_url).status_code, 405)
+
+        csrf_client = Client(enforce_csrf_checks=True)
+        self.assertTrue(csrf_client.login(username='selector', password='Password123!'))
+        self.assertEqual(csrf_client.post(create_url, {'name': 'Child', 'parent': parent.id}).status_code, 403)
+
+        # 2. Unauthorized parent folder rejected
+        resp_unauth = self.client.post(
+            create_url,
+            {'name': 'HijackChild', 'parent': other_folder.id},
+            HTTP_X_REQUESTED_WITH='XMLHttpRequest',
+        )
+        self.assertEqual(resp_unauth.status_code, 400)
+        self.assertFalse(Folder.objects.filter(owner=self.user, name='HijackChild').exists())
+
+        # 3. Empty, oversized, duplicate sibling, and filesystem path names rejected
+        for bad_name in [
+            '',
+            '   ',
+            'x' * 256,
+            'existingchild',
+            '/etc/passwd',
+            'C:\\Windows',
+            'nested/path',
+            'nested\\path',
+            '..',
+            '.',
+        ]:
+            resp_bad = self.client.post(
+                create_url,
+                {'name': bad_name, 'parent': parent.id},
+                HTTP_X_REQUESTED_WITH='XMLHttpRequest',
+            )
+            self.assertEqual(resp_bad.status_code, 400, f"Expected 400 for name {bad_name!r}")
+            self.assertFalse(resp_bad.json()['success'])
+
+        self.assertEqual(Folder.objects.filter(owner=self.user, parent=parent).count(), 1)
+        self.assertEqual(existing_child.parent_id, parent.id)
+
+        # 4. Valid child creation trims name and appears in sidebar + open parent's main content grid
+        resp_ok = self.client.post(
+            create_url,
+            {'name': '  Drafts 2026  ', 'parent': parent.id},
+            HTTP_X_REQUESTED_WITH='XMLHttpRequest',
+        )
+        self.assertEqual(resp_ok.status_code, 200)
+        payload = resp_ok.json()
+        self.assertTrue(payload['success'])
+        self.assertEqual(payload['name'], 'Drafts 2026')
+        self.assertEqual(payload['parent_id'], parent.id)
+
+        created = Folder.objects.get(id=payload['id'], owner=self.user)
+        self.assertEqual(created.parent_id, parent.id)
+
+        parent_page = self.client.get(f"{self.index_url}?folder={parent.id}")
+        self.assertEqual(parent_page.status_code, 200)
+        html = parent_page.content.decode('utf-8')
+        self.assertIn(f'data-active-folder-id="{parent.id}"', html)
+        self.assertIn(f'href="/?folder={created.id}"', html)
+        self.assertIn('Drafts 2026', html)
+
+    def test_deep_sidebar_tree_preserves_hierarchy_and_clean_accessible_names(self):
+        l1 = Folder.objects.create(owner=self.user, name='Folder')
+        l2 = Folder.objects.create(owner=self.user, name='Folder 2', parent=l1)
+        l3 = Folder.objects.create(owner=self.user, name='Folder 3', parent=l2)
+        l4 = Folder.objects.create(owner=self.user, name='Folder 4', parent=l3)
+        l5 = Folder.objects.create(owner=self.user, name='Folder 5', parent=l4)
+
+        resp = self.client.get(f"{self.index_url}?folder={l5.id}")
+        self.assertEqual(resp.status_code, 200)
+        html = resp.content.decode('utf-8')
+
+        # Hierarchy is preserved (all 5 depths + expanded parent toggles + three-dot buttons)
+        for depth, folder in enumerate((l1, l2, l3, l4, l5)):
+            self.assertRegex(
+                html,
+                rf'<li[^>]*class="folder-tree-node"[^>]*data-folder-id="{folder.id}"[^>]*data-depth="{depth}"',
+            )
+            self.assertIn(f'aria-label="Open actions for {folder.name}"', html)
+            # Accessible folder name contains no decorative '>' text prefix
+            self.assertRegex(
+                html,
+                rf'<span[^>]*class="folder-name"[^>]*>{re.escape(folder.name)}</span>',
+            )
+
+        for parent in (l1, l2, l3, l4):
+            self.assertRegex(
+                html,
+                rf'<button[^>]*class="folder-toggle-btn[^"]*"[^>]*data-folder-id="{parent.id}"[^>]*aria-expanded="true"',
+            )

@@ -422,15 +422,17 @@ function initFolderTree() {
     }
   });
 
-  tree.querySelectorAll('.folder-toggle-btn').forEach(btn => {
-    btn.addEventListener('click', (e) => {
-      e.preventDefault();
-      e.stopPropagation();
-      const node = btn.closest('.folder-tree-node');
-      const isExpanded = btn.getAttribute('aria-expanded') === 'true';
-      setNodeExpanded(node, !isExpanded, true);
-    });
+  tree.addEventListener('click', (e) => {
+    const btn = e.target.closest('.folder-toggle-btn');
+    if (!btn) return;
+    e.preventDefault();
+    e.stopPropagation();
+    const node = btn.closest('.folder-tree-node');
+    const isExpanded = btn.getAttribute('aria-expanded') === 'true';
+    setNodeExpanded(node, !isExpanded, true);
   });
+
+  tree._setNodeExpanded = setNodeExpanded;
 
   function getVisibleLinks() {
     const links = [];
@@ -1449,12 +1451,32 @@ function initModals() {
   if (delClose) delClose.addEventListener('click', closeDeleteModal);
   if (delCancel) delCancel.addEventListener('click', closeDeleteModal);
 
+  const closeRenameModal = () => {
+    const renameModal = document.getElementById('rename-folder-modal');
+    if (renameModal) renameModal.classList.remove('show');
+  };
+  const renameClose = document.getElementById('rename-folder-close');
+  const renameCancel = document.getElementById('rename-folder-cancel');
+  if (renameClose) renameClose.addEventListener('click', closeRenameModal);
+  if (renameCancel) renameCancel.addEventListener('click', closeRenameModal);
+
+  const closeAddChildModal = () => {
+    const addChildModal = document.getElementById('add-child-folder-modal');
+    if (addChildModal) addChildModal.classList.remove('show');
+  };
+  const addChildClose = document.getElementById('add-child-folder-close');
+  const addChildCancel = document.getElementById('add-child-folder-cancel');
+  if (addChildClose) addChildClose.addEventListener('click', closeAddChildModal);
+  if (addChildCancel) addChildCancel.addEventListener('click', closeAddChildModal);
+
   // Close modals on escape key
   document.addEventListener('keydown', (e) => {
     if (e.key === 'Escape') {
       closeFolderModal();
       closeUploadModal();
       closeDeleteModal();
+      closeRenameModal();
+      closeAddChildModal();
     }
   });
 }
@@ -1589,41 +1611,773 @@ function initFolderActions() {
     });
   }
 
-  const deleteBtns = document.querySelectorAll('.delete-folder-btn');
-  deleteBtns.forEach(btn => {
-    btn.addEventListener('click', (e) => {
+  const foldersContainer = document.getElementById('folders-list-container');
+  const foldersTree = document.getElementById('folders-tree');
+
+  function validateFolderNameClient(rawName) {
+    const trimmed = (rawName || '').trim();
+    if (!trimmed || trimmed.length > 255) {
+      return { valid: false, error: 'Please provide a valid folder name.' };
+    }
+    if (
+      trimmed.includes('/') ||
+      trimmed.includes('\\') ||
+      trimmed === '.' ||
+      trimmed === '..' ||
+      /^[A-Za-z]:/.test(trimmed)
+    ) {
+      return { valid: false, error: 'Folder name cannot be a filesystem path or contain path separators.' };
+    }
+    return { valid: true, name: trimmed };
+  }
+
+  function createSvgEl(tag, attrs) {
+    const el = document.createElementNS('http://www.w3.org/2000/svg', tag);
+    Object.entries(attrs).forEach(([k, v]) => el.setAttribute(k, String(v)));
+    return el;
+  }
+
+  function buildFolderIconSvg(size = 15) {
+    const svg = createSvgEl('svg', {
+      class: 'folder-icon',
+      width: size,
+      height: size,
+      viewBox: '0 0 24 24',
+      fill: 'none',
+      stroke: 'currentColor',
+      'stroke-width': '2',
+      'stroke-linecap': 'round',
+      'stroke-linejoin': 'round',
+      'aria-hidden': 'true',
+    });
+    svg.appendChild(createSvgEl('path', {
+      d: 'M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z',
+    }));
+    return svg;
+  }
+
+  function buildSidebarFolderNode(folderId, folderName, depth) {
+    const li = document.createElement('li');
+    li.className = 'folder-tree-node';
+    li.setAttribute('role', 'treeitem');
+    li.setAttribute('aria-selected', 'false');
+    li.setAttribute('data-folder-id', String(folderId));
+    li.setAttribute('data-depth', String(depth));
+
+    const itemDiv = document.createElement('div');
+    itemDiv.className = 'folder-item';
+
+    const spacer = document.createElement('span');
+    spacer.className = 'folder-toggle-spacer';
+    spacer.setAttribute('aria-hidden', 'true');
+    itemDiv.appendChild(spacer);
+
+    const link = document.createElement('a');
+    link.href = `/?folder=${encodeURIComponent(folderId)}`;
+    link.className = 'folder-item-left';
+    link.appendChild(buildFolderIconSvg(15));
+    const nameSpan = document.createElement('span');
+    nameSpan.className = 'folder-name';
+    nameSpan.title = folderName;
+    nameSpan.textContent = folderName;
+    link.appendChild(nameSpan);
+    itemDiv.appendChild(link);
+
+    const wrap = document.createElement('div');
+    wrap.className = 'folder-actions-menu-wrap';
+
+    const trigger = document.createElement('button');
+    trigger.type = 'button';
+    trigger.className = 'folder-actions-btn';
+    trigger.setAttribute('data-folder-id', String(folderId));
+    trigger.setAttribute('aria-haspopup', 'menu');
+    trigger.setAttribute('aria-expanded', 'false');
+    trigger.setAttribute('aria-controls', `folder-actions-menu-${folderId}`);
+    trigger.setAttribute('aria-label', `Open actions for ${folderName}`);
+    trigger.title = `Open actions for ${folderName}`;
+    const dotsSvg = createSvgEl('svg', { width: 14, height: 14, viewBox: '0 0 24 24', fill: 'currentColor', 'aria-hidden': 'true' });
+    [5, 12, 19].forEach(cy => dotsSvg.appendChild(createSvgEl('circle', { cx: 12, cy, r: 2 })));
+    trigger.appendChild(dotsSvg);
+    wrap.appendChild(trigger);
+
+    const dropdown = document.createElement('div');
+    dropdown.className = 'folder-actions-dropdown';
+    dropdown.id = `folder-actions-menu-${folderId}`;
+    dropdown.setAttribute('role', 'menu');
+    dropdown.setAttribute('aria-label', `Actions for ${folderName}`);
+    dropdown.hidden = true;
+
+    const makeMenuItem = (extraClass, label, iconBuilder) => {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = `folder-action-menu-item ${extraClass}`;
+      btn.setAttribute('role', 'menuitem');
+      btn.setAttribute('data-folder-id', String(folderId));
+      btn.setAttribute('data-folder-name', folderName);
+      btn.appendChild(iconBuilder());
+      const span = document.createElement('span');
+      span.textContent = label;
+      btn.appendChild(span);
+      return btn;
+    };
+
+    dropdown.appendChild(makeMenuItem('folder-action-add-child add-child-folder-btn', 'Add child folder', () => {
+      const svg = createSvgEl('svg', { width: 13, height: 13, viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', 'stroke-width': 2, 'stroke-linecap': 'round', 'stroke-linejoin': 'round', 'aria-hidden': 'true' });
+      svg.appendChild(createSvgEl('path', { d: 'M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z' }));
+      svg.appendChild(createSvgEl('line', { x1: 12, y1: 11, x2: 12, y2: 17 }));
+      svg.appendChild(createSvgEl('line', { x1: 9, y1: 14, x2: 15, y2: 14 }));
+      return svg;
+    }));
+    dropdown.appendChild(makeMenuItem('folder-action-rename rename-folder-btn', 'Rename', () => {
+      const svg = createSvgEl('svg', { width: 13, height: 13, viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', 'stroke-width': 2, 'stroke-linecap': 'round', 'stroke-linejoin': 'round', 'aria-hidden': 'true' });
+      svg.appendChild(createSvgEl('path', { d: 'M12 20h9' }));
+      svg.appendChild(createSvgEl('path', { d: 'M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z' }));
+      return svg;
+    }));
+    dropdown.appendChild(makeMenuItem('folder-action-delete delete-folder-btn', 'Delete', () => {
+      const svg = createSvgEl('svg', { width: 13, height: 13, viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', 'stroke-width': 2, 'stroke-linecap': 'round', 'stroke-linejoin': 'round', 'aria-hidden': 'true' });
+      svg.appendChild(createSvgEl('polyline', { points: '3 6 5 6 21 6' }));
+      svg.appendChild(createSvgEl('path', { d: 'M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2' }));
+      return svg;
+    }));
+
+    wrap.appendChild(dropdown);
+    itemDiv.appendChild(wrap);
+    li.appendChild(itemDiv);
+    return li;
+  }
+
+  function insertChildFolderIntoSidebarBranch(parentId, folderId, folderName) {
+    if (!foldersTree) return;
+    const parentNode = foldersTree.querySelector(`.folder-tree-node[data-folder-id="${parentId}"]`);
+    if (!parentNode) return;
+
+    const parentDepth = parseInt(parentNode.getAttribute('data-depth') || '0', 10);
+    const parentItem = parentNode.querySelector(':scope > .folder-item');
+    if (parentItem) {
+      const existingSpacer = parentItem.querySelector(':scope > .folder-toggle-spacer');
+      if (existingSpacer) {
+        const toggleBtn = document.createElement('button');
+        toggleBtn.type = 'button';
+        toggleBtn.className = 'folder-toggle-btn expanded';
+        toggleBtn.setAttribute('data-folder-id', String(parentId));
+        toggleBtn.setAttribute('aria-expanded', 'true');
+        toggleBtn.setAttribute('aria-controls', `folder-children-${parentId}`);
+        const parentTitle = parentItem.querySelector('.folder-name');
+        const parentLabel = parentTitle ? parentTitle.textContent.trim() : 'folder';
+        toggleBtn.setAttribute('aria-label', `Toggle ${parentLabel} subfolders`);
+        toggleBtn.title = 'Expand or collapse subfolders';
+        const chevSvg = createSvgEl('svg', { class: 'folder-toggle-chevron', width: 12, height: 12, viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', 'stroke-width': 2.2, 'stroke-linecap': 'round', 'stroke-linejoin': 'round', 'aria-hidden': 'true' });
+        chevSvg.appendChild(createSvgEl('polyline', { points: '9 18 15 12 9 6' }));
+        toggleBtn.appendChild(chevSvg);
+        existingSpacer.replaceWith(toggleBtn);
+      }
+    }
+
+    let childGroup = parentNode.querySelector(':scope > .folder-tree-children');
+    if (!childGroup) {
+      childGroup = document.createElement('ul');
+      childGroup.className = 'folder-tree-children';
+      childGroup.id = `folder-children-${parentId}`;
+      childGroup.setAttribute('role', 'group');
+      parentNode.appendChild(childGroup);
+    }
+
+    const newNode = buildSidebarFolderNode(folderId, folderName, parentDepth + 1);
+    const newKey = folderName.toLowerCase();
+    const existingNodes = Array.from(childGroup.querySelectorAll(':scope > .folder-tree-node'));
+    const insertBeforeNode = existingNodes.find(existing => {
+      const nameEl = existing.querySelector(':scope > .folder-item > .folder-item-left > .folder-name');
+      const existingName = nameEl ? nameEl.textContent.trim().toLowerCase() : '';
+      return existingName.localeCompare(newKey) > 0;
+    });
+    if (insertBeforeNode) {
+      childGroup.insertBefore(newNode, insertBeforeNode);
+    } else {
+      childGroup.appendChild(newNode);
+    }
+
+    if (typeof foldersTree._setNodeExpanded === 'function') {
+      foldersTree._setNodeExpanded(parentNode, true, true);
+    } else {
+      childGroup.hidden = false;
+      parentNode.setAttribute('aria-expanded', 'true');
+    }
+  }
+
+  function insertChildFolderIntoMainGridIfOpen(parentId, folderId, folderName) {
+    const scrollPane = document.getElementById('gallery-scroll-pane');
+    if (!scrollPane) return;
+    const activeFolderId = scrollPane.getAttribute('data-active-folder-id') || '';
+    if (activeFolderId !== String(parentId)) {
+      return;
+    }
+
+    const emptyState = scrollPane.querySelector('.empty-gallery-state');
+    if (emptyState) {
+      emptyState.remove();
+    }
+
+    let section = scrollPane.querySelector('.child-folders-section');
+    let grid = document.getElementById('child-folders-grid');
+    if (!section || !grid) {
+      section = document.createElement('section');
+      section.className = 'child-folders-section';
+      section.setAttribute('aria-label', 'Subfolders');
+
+      const header = document.createElement('div');
+      header.className = 'child-folders-header';
+      header.textContent = 'SUBFOLDERS (0)';
+      section.appendChild(header);
+
+      grid = document.createElement('div');
+      grid.className = 'folder-grid';
+      grid.id = 'child-folders-grid';
+      section.appendChild(grid);
+
+      const photoGrid = document.getElementById('main-photo-grid');
+      if (photoGrid) {
+        scrollPane.insertBefore(section, photoGrid);
+      } else {
+        scrollPane.appendChild(section);
+      }
+    }
+
+    const card = document.createElement('a');
+    card.href = `/?folder=${encodeURIComponent(folderId)}`;
+    card.className = 'folder-card';
+    card.setAttribute('data-folder-id', String(folderId));
+
+    const iconSpan = document.createElement('span');
+    iconSpan.className = 'folder-card-icon';
+    iconSpan.setAttribute('aria-hidden', 'true');
+    iconSpan.appendChild(buildFolderIconSvg(18));
+
+    const bodySpan = document.createElement('span');
+    bodySpan.className = 'folder-card-body';
+    const nameSpan = document.createElement('span');
+    nameSpan.className = 'folder-card-name';
+    nameSpan.title = folderName;
+    nameSpan.textContent = folderName;
+    const metaSpan = document.createElement('span');
+    metaSpan.className = 'folder-card-meta';
+    metaSpan.textContent = 'FOLDER · 0 PHOTOS';
+    bodySpan.appendChild(nameSpan);
+    bodySpan.appendChild(metaSpan);
+
+    const chevSvg = createSvgEl('svg', { class: 'folder-card-chevron', width: 14, height: 14, viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', 'stroke-width': 2, 'stroke-linecap': 'round', 'stroke-linejoin': 'round', 'aria-hidden': 'true' });
+    chevSvg.appendChild(createSvgEl('polyline', { points: '9 18 15 12 9 6' }));
+
+    card.appendChild(iconSpan);
+    card.appendChild(bodySpan);
+    card.appendChild(chevSvg);
+
+    const newKey = folderName.toLowerCase();
+    const existingCards = Array.from(grid.querySelectorAll('.folder-card'));
+    const insertBeforeCard = existingCards.find(c => {
+      const n = c.querySelector('.folder-card-name');
+      return (n ? n.textContent.trim().toLowerCase() : '').localeCompare(newKey) > 0;
+    });
+    if (insertBeforeCard) {
+      grid.insertBefore(card, insertBeforeCard);
+    } else {
+      grid.appendChild(card);
+    }
+
+    const headerEl = section.querySelector('.child-folders-header');
+    if (headerEl) {
+      headerEl.textContent = `SUBFOLDERS (${grid.querySelectorAll('.folder-card').length})`;
+    }
+  }
+
+  const closeAllFolderMenus = (restoreFocusToTrigger = false) => {
+    let focusedTrigger = null;
+    document.querySelectorAll('.folder-actions-dropdown:not([hidden])').forEach(menu => {
+      menu.hidden = true;
+      menu.classList.remove('open-up');
+      const wrap = menu.closest('.folder-actions-menu-wrap');
+      const trigger = wrap && wrap.querySelector('.folder-actions-btn');
+      const item = menu.closest('.folder-item');
+      if (item) item.classList.remove('menu-open');
+      if (trigger) {
+        trigger.setAttribute('aria-expanded', 'false');
+        if (restoreFocusToTrigger && wrap && wrap.contains(document.activeElement)) {
+          focusedTrigger = trigger;
+        }
+      }
+    });
+    if (focusedTrigger) {
+      focusedTrigger.focus();
+    }
+  };
+
+  if (foldersTree) {
+    foldersTree.addEventListener('click', (e) => {
+      const btn = e.target.closest('.folder-actions-btn');
+      if (!btn) return;
       e.preventDefault();
       e.stopPropagation();
 
-      const folderId = btn.getAttribute('data-folder-id');
-      const folderName = btn.getAttribute('data-folder-name');
+      const wrap = btn.closest('.folder-actions-menu-wrap');
+      const dropdown = wrap && wrap.querySelector('.folder-actions-dropdown');
+      const item = btn.closest('.folder-item');
+      if (!dropdown) return;
 
-      if (!deleteModal) {
-        if (confirm(`Delete folder "${folderName}"?`)) {
-          performFolderDelete(folderId, false).then(({ ok, data }) => {
-            if (ok && data.success) {
-              window.location = '/';
-            } else if (data && data.requires_confirmation) {
-              if (confirm(`${data.error}\n\nProceed with recursive deletion?`)) {
-                performFolderDelete(folderId, true).then(({ ok: ok2, data: d2 }) => {
-                  if (ok2 && d2.success) window.location = '/';
-                });
-              }
-            }
-          });
-        }
+      const isCurrentlyOpen = !dropdown.hidden;
+      closeAllFolderMenus(false);
+      if (isCurrentlyOpen) {
         return;
       }
 
-      openDeleteConfirmationModal({
-        folderId,
-        folderName,
-        requiresRecursive: false,
-        childCount: 0,
-        photoCount: 0,
+      dropdown.classList.remove('open-up');
+      dropdown.hidden = false;
+      btn.setAttribute('aria-expanded', 'true');
+      if (item) item.classList.add('menu-open');
+
+      if (foldersContainer) {
+        const containerRect = foldersContainer.getBoundingClientRect();
+        const menuRect = dropdown.getBoundingClientRect();
+        if (menuRect.bottom > containerRect.bottom - 4) {
+          dropdown.classList.add('open-up');
+        }
+      }
+
+      if (e.detail === 0) {
+        const firstItem = dropdown.querySelector('[role="menuitem"]');
+        if (firstItem) firstItem.focus();
+      }
+    });
+
+    foldersTree.addEventListener('keydown', (e) => {
+      const btn = e.target.closest('.folder-actions-btn');
+      if (btn && e.key === 'ArrowDown') {
+        e.preventDefault();
+        e.stopPropagation();
+        const wrap = btn.closest('.folder-actions-menu-wrap');
+        const dropdown = wrap && wrap.querySelector('.folder-actions-dropdown');
+        if (dropdown && dropdown.hidden) {
+          btn.click();
+        }
+        const firstItem = dropdown && dropdown.querySelector('[role="menuitem"]');
+        if (firstItem) firstItem.focus();
+      }
+    });
+  }
+
+  document.addEventListener('click', (e) => {
+    if (!e.target.closest('.folder-actions-menu-wrap')) {
+      closeAllFolderMenus(false);
+    }
+  });
+
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') {
+      const openMenu = document.querySelector('.folder-actions-dropdown:not([hidden])');
+      if (openMenu) {
+        e.preventDefault();
+        e.stopPropagation();
+        closeAllFolderMenus(true);
+      }
+    }
+  });
+
+  const handleDeleteFolderBtnClick = (btn) => {
+    closeAllFolderMenus(false);
+    const folderId = btn.getAttribute('data-folder-id');
+    const folderName = btn.getAttribute('data-folder-name');
+
+    if (!deleteModal) {
+      if (confirm(`Delete folder "${folderName}"?`)) {
+        performFolderDelete(folderId, false).then(({ ok, data }) => {
+          if (ok && data.success) {
+            window.location = '/';
+          } else if (data && data.requires_confirmation) {
+            if (confirm(`${data.error}\n\nProceed with recursive deletion?`)) {
+              performFolderDelete(folderId, true).then(({ ok: ok2, data: d2 }) => {
+                if (ok2 && d2.success) window.location = '/';
+              });
+            }
+          }
+        });
+      }
+      return;
+    }
+
+    openDeleteConfirmationModal({
+      folderId,
+      folderName,
+      requiresRecursive: false,
+      childCount: 0,
+      photoCount: 0,
+    });
+  };
+
+  if (foldersTree) {
+    foldersTree.addEventListener('click', (e) => {
+      const delBtn = e.target.closest('.delete-folder-btn');
+      if (!delBtn) return;
+      e.preventDefault();
+      e.stopPropagation();
+      handleDeleteFolderBtnClick(delBtn);
+    });
+  }
+
+  // Rename Folder Modal & In-Place UI Updates
+  const renameModal = document.getElementById('rename-folder-modal');
+  const renameForm = document.getElementById('rename-folder-form');
+  const renameInput = document.getElementById('rename-folder-name-input');
+  const renameError = document.getElementById('rename-folder-error');
+  const renameSubmitBtn = document.getElementById('rename-folder-submit-btn');
+  const renameCancelBtn = document.getElementById('rename-folder-cancel');
+  const renameCloseBtn = document.getElementById('rename-folder-close');
+
+  if (renameModal && renameForm && renameInput) {
+    let activeRenameFolderId = null;
+    let isRenaming = false;
+    let lastFocusedBeforeRename = null;
+
+    const clearRenameError = () => {
+      if (renameError) {
+        renameError.textContent = '';
+        renameError.hidden = true;
+      }
+    };
+
+    const showRenameError = (msg) => {
+      if (renameError) {
+        renameError.textContent = msg;
+        renameError.hidden = false;
+      }
+    };
+
+    const closeRenameModalAndRestoreFocus = () => {
+      if (isRenaming || !renameModal.classList.contains('show')) return;
+      renameModal.classList.remove('show');
+      clearRenameError();
+      activeRenameFolderId = null;
+      if (lastFocusedBeforeRename && typeof lastFocusedBeforeRename.focus === 'function' && document.contains(lastFocusedBeforeRename)) {
+        lastFocusedBeforeRename.focus();
+      }
+    };
+
+    const updateFolderNameInDom = (folderId, newName) => {
+      const idStr = String(folderId);
+      const sidebarNode = document.querySelector(`.folder-tree-node[data-folder-id="${idStr}"]`);
+      if (sidebarNode) {
+        const nameEl = sidebarNode.querySelector(':scope > .folder-item > .folder-item-left > .folder-name');
+        if (nameEl) {
+          nameEl.textContent = newName;
+          nameEl.setAttribute('title', newName);
+        }
+        const actionsBtn = sidebarNode.querySelector(':scope > .folder-item .folder-actions-btn');
+        if (actionsBtn) {
+          actionsBtn.setAttribute('aria-label', `Open actions for ${newName}`);
+          actionsBtn.setAttribute('title', `Open actions for ${newName}`);
+        }
+        const dropdown = sidebarNode.querySelector(':scope > .folder-item .folder-actions-dropdown');
+        if (dropdown) {
+          dropdown.setAttribute('aria-label', `Actions for ${newName}`);
+        }
+        sidebarNode.querySelectorAll(':scope > .folder-item .rename-folder-btn, :scope > .folder-item .delete-folder-btn').forEach(btn => {
+          btn.setAttribute('data-folder-name', newName);
+        });
+      }
+
+      // Update breadcrumb ancestor or current folder if in active path
+      document.querySelectorAll(`.breadcrumb-ancestor[data-folder-id="${idStr}"], .breadcrumb-current[data-folder-id="${idStr}"]`).forEach(el => {
+        el.textContent = newName.toUpperCase();
+        if (el.classList.contains('breadcrumb-current')) {
+          document.title = `${newName} — Sane Gallery`;
+        }
+      });
+
+      // Update main-content folder card and destination picker option if present
+      document.querySelectorAll(`#child-folders-grid .folder-card[data-folder-id="${idStr}"] .folder-card-name`).forEach(el => {
+        el.textContent = newName;
+        el.setAttribute('title', newName);
+      });
+      document.querySelectorAll(`#move-folder-tree .move-folder-option-btn[data-folder-id="${idStr}"] .move-folder-option-name`).forEach(el => {
+        el.textContent = newName;
+      });
+    };
+
+    if (foldersTree) {
+      foldersTree.addEventListener('click', (e) => {
+        const btn = e.target.closest('.rename-folder-btn');
+        if (!btn) return;
+        e.preventDefault();
+        e.stopPropagation();
+
+        const wrap = btn.closest('.folder-actions-menu-wrap');
+        const trigger = wrap && wrap.querySelector('.folder-actions-btn');
+        lastFocusedBeforeRename = trigger || btn;
+        closeAllFolderMenus(false);
+
+        activeRenameFolderId = btn.getAttribute('data-folder-id');
+        const currentName = btn.getAttribute('data-folder-name') || '';
+
+        clearRenameError();
+        renameForm.action = `/gallery/folder/${encodeURIComponent(activeRenameFolderId)}/update/`;
+        renameInput.value = currentName;
+        if (renameSubmitBtn) {
+          renameSubmitBtn.disabled = false;
+          renameSubmitBtn.textContent = 'RENAME';
+        }
+        renameModal.classList.add('show');
+        setTimeout(() => {
+          renameInput.focus();
+          renameInput.select();
+        }, 30);
+      });
+    }
+
+    if (renameCancelBtn) renameCancelBtn.addEventListener('click', closeRenameModalAndRestoreFocus);
+    if (renameCloseBtn) renameCloseBtn.addEventListener('click', closeRenameModalAndRestoreFocus);
+    renameModal.addEventListener('click', (e) => {
+      if (e.target === renameModal) {
+        closeRenameModalAndRestoreFocus();
+      }
+    });
+
+    renameForm.addEventListener('submit', (e) => {
+      e.preventDefault();
+      if (isRenaming || !activeRenameFolderId) return;
+
+      const check = validateFolderNameClient(renameInput.value);
+      if (!check.valid) {
+        showRenameError(check.error);
+        renameInput.focus();
+        return;
+      }
+      const trimmedName = check.name;
+
+      isRenaming = true;
+      clearRenameError();
+      if (renameSubmitBtn) {
+        renameSubmitBtn.disabled = true;
+        renameSubmitBtn.textContent = 'RENAMING...';
+      }
+      if (renameCancelBtn) renameCancelBtn.disabled = true;
+
+      const formData = new FormData();
+      formData.append('name', trimmedName);
+
+      fetch(renameForm.action, {
+        method: 'POST',
+        headers: {
+          'X-CSRFToken': getCsrfToken(),
+          'X-Requested-With': 'XMLHttpRequest',
+        },
+        body: formData,
+      })
+      .then(async (res) => {
+        let data = null;
+        try {
+          data = await res.json();
+        } catch (_e) {
+          data = null;
+        }
+        return { ok: res.ok, status: res.status, data };
+      })
+      .then(({ ok, status, data }) => {
+        isRenaming = false;
+        if (renameSubmitBtn) {
+          renameSubmitBtn.disabled = false;
+          renameSubmitBtn.textContent = 'RENAME';
+        }
+        if (renameCancelBtn) renameCancelBtn.disabled = false;
+
+        if (ok && data && data.success) {
+          const updatedName = data.name || trimmedName;
+          const updatedId = data.id || activeRenameFolderId;
+          updateFolderNameInDom(updatedId, updatedName);
+          closeRenameModalAndRestoreFocus();
+          showToast(`Folder renamed to '${updatedName}'.`, 'success');
+        } else {
+          const msg = (data && data.error)
+            ? data.error
+            : (status === 403
+              ? 'Security verification (CSRF) failed. Please refresh the page and try again.'
+              : 'Failed to rename folder.');
+          showRenameError(msg);
+          renameInput.focus();
+        }
+      })
+      .catch(() => {
+        isRenaming = false;
+        if (renameSubmitBtn) {
+          renameSubmitBtn.disabled = false;
+          renameSubmitBtn.textContent = 'RENAME';
+        }
+        if (renameCancelBtn) renameCancelBtn.disabled = false;
+        showRenameError('Network error renaming folder. Please try again.');
+        renameInput.focus();
       });
     });
-  });
+  }
+
+  // Add Child Folder Modal & Live Branch/Grid Refresh (No Auto-Navigation)
+  const addChildModal = document.getElementById('add-child-folder-modal');
+  const addChildForm = document.getElementById('add-child-folder-form');
+  const addChildParentInput = document.getElementById('child-folder-parent-input');
+  const addChildParentLabel = document.getElementById('add-child-folder-parent-name');
+  const addChildNameInput = document.getElementById('child-folder-name-input');
+  const addChildError = document.getElementById('add-child-folder-error');
+  const addChildSubmitBtn = document.getElementById('add-child-folder-submit-btn');
+  const addChildCancelBtn = document.getElementById('add-child-folder-cancel');
+  const addChildCloseBtn = document.getElementById('add-child-folder-close');
+
+  if (addChildModal && addChildForm && addChildParentInput && addChildNameInput) {
+    let isCreatingChild = false;
+    let lastFocusedBeforeAddChild = null;
+
+    const clearAddChildError = () => {
+      if (addChildError) {
+        addChildError.textContent = '';
+        addChildError.hidden = true;
+      }
+    };
+
+    const showAddChildError = (msg) => {
+      if (addChildError) {
+        addChildError.textContent = msg;
+        addChildError.hidden = false;
+      }
+    };
+
+    const closeAddChildModalAndRestoreFocus = () => {
+      if (isCreatingChild || !addChildModal.classList.contains('show')) return;
+      addChildModal.classList.remove('show');
+      clearAddChildError();
+      addChildParentInput.value = '';
+      addChildNameInput.value = '';
+      if (lastFocusedBeforeAddChild && typeof lastFocusedBeforeAddChild.focus === 'function' && document.contains(lastFocusedBeforeAddChild)) {
+        lastFocusedBeforeAddChild.focus();
+      }
+    };
+
+    if (foldersTree) {
+      foldersTree.addEventListener('click', (e) => {
+        const btn = e.target.closest('.add-child-folder-btn');
+        if (!btn) return;
+        e.preventDefault();
+        e.stopPropagation();
+
+        const wrap = btn.closest('.folder-actions-menu-wrap');
+        const trigger = wrap && wrap.querySelector('.folder-actions-btn');
+        lastFocusedBeforeAddChild = trigger || btn;
+        closeAllFolderMenus(false);
+
+        const parentId = btn.getAttribute('data-folder-id') || '';
+        const parentName = btn.getAttribute('data-folder-name') || '';
+
+        clearAddChildError();
+        addChildParentInput.value = parentId;
+        if (addChildParentLabel) {
+          addChildParentLabel.textContent = parentName;
+        }
+        addChildNameInput.value = '';
+        if (addChildSubmitBtn) {
+          addChildSubmitBtn.disabled = false;
+          addChildSubmitBtn.textContent = 'CREATE FOLDER';
+        }
+        addChildModal.classList.add('show');
+        setTimeout(() => addChildNameInput.focus(), 30);
+      });
+    }
+
+    if (addChildCancelBtn) addChildCancelBtn.addEventListener('click', closeAddChildModalAndRestoreFocus);
+    if (addChildCloseBtn) addChildCloseBtn.addEventListener('click', closeAddChildModalAndRestoreFocus);
+    addChildModal.addEventListener('click', (e) => {
+      if (e.target === addChildModal) {
+        closeAddChildModalAndRestoreFocus();
+      }
+    });
+
+    addChildForm.addEventListener('submit', (e) => {
+      e.preventDefault();
+      if (isCreatingChild) return;
+
+      const parentId = (addChildParentInput.value || '').trim();
+      if (!parentId) {
+        showAddChildError('Selected parent folder does not exist.');
+        return;
+      }
+
+      const check = validateFolderNameClient(addChildNameInput.value);
+      if (!check.valid) {
+        showAddChildError(check.error);
+        addChildNameInput.focus();
+        return;
+      }
+
+      isCreatingChild = true;
+      clearAddChildError();
+      if (addChildSubmitBtn) {
+        addChildSubmitBtn.disabled = true;
+        addChildSubmitBtn.textContent = 'CREATING...';
+      }
+      if (addChildCancelBtn) addChildCancelBtn.disabled = true;
+
+      const formData = new FormData();
+      formData.append('name', check.name);
+      formData.append('parent', parentId);
+
+      fetch(addChildForm.action, {
+        method: 'POST',
+        headers: {
+          'X-CSRFToken': getCsrfToken(),
+          'X-Requested-With': 'XMLHttpRequest',
+        },
+        body: formData,
+      })
+      .then(async (res) => {
+        let data = null;
+        try {
+          data = await res.json();
+        } catch (_e) {
+          data = null;
+        }
+        return { ok: res.ok, status: res.status, data };
+      })
+      .then(({ ok, status, data }) => {
+        isCreatingChild = false;
+        if (addChildSubmitBtn) {
+          addChildSubmitBtn.disabled = false;
+          addChildSubmitBtn.textContent = 'CREATE FOLDER';
+        }
+        if (addChildCancelBtn) addChildCancelBtn.disabled = false;
+
+        if (ok && data && data.success) {
+          const createdId = data.id;
+          const createdName = data.name || check.name;
+          const createdParentId = data.parent_id || parentId;
+          insertChildFolderIntoSidebarBranch(createdParentId, createdId, createdName);
+          insertChildFolderIntoMainGridIfOpen(createdParentId, createdId, createdName);
+          closeAddChildModalAndRestoreFocus();
+          showToast(`Child folder '${createdName}' created.`, 'success');
+        } else {
+          const msg = (data && data.error)
+            ? data.error
+            : (status === 403
+              ? 'Security verification (CSRF) failed. Please refresh the page and try again.'
+              : 'Please provide a valid folder name.');
+          showAddChildError(msg);
+          addChildNameInput.focus();
+        }
+      })
+      .catch(() => {
+        isCreatingChild = false;
+        if (addChildSubmitBtn) {
+          addChildSubmitBtn.disabled = false;
+          addChildSubmitBtn.textContent = 'CREATE FOLDER';
+        }
+        if (addChildCancelBtn) addChildCancelBtn.disabled = false;
+        showAddChildError('Network error creating child folder. Please try again.');
+        addChildNameInput.focus();
+      });
+    });
+  }
 }
 
 /* ==========================================================================

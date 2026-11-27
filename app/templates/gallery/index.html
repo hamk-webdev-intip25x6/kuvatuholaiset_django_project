@@ -27,7 +27,10 @@
       {% include 'gallery/partials/toolbar.html' %}
 
       <!-- Scrollable Gallery Body -->
-      <div class="gallery-scroll-pane">
+      <div class="gallery-scroll-pane"
+           id="gallery-scroll-pane"
+           data-active-folder-id="{% if active_folder %}{{ active_folder.id }}{% endif %}"
+           data-all-media-mode="{% if all_media_mode %}true{% else %}false{% endif %}">
         {% if child_folders %}
           {% include 'gallery/partials/child_folders.html' %}
         {% endif %}
