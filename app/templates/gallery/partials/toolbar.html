@@ -95,6 +95,49 @@
   </div>
 
   <div class="toolbar-secondary-right">
+    {% if photos %}
+      <span class="selection-count-text" id="photo-selection-count" aria-live="polite" hidden>0 SELECTED</span>
+      <button type="button"
+              class="selection-toggle-btn"
+              id="photo-select-mode-btn"
+              aria-pressed="false">
+        SELECT
+      </button>
+      <button type="button"
+              class="selection-action-btn"
+              id="photo-select-all-btn"
+              aria-pressed="false"
+              hidden>
+        SELECT ALL
+      </button>
+      <button type="button"
+              class="selection-action-btn"
+              id="photo-clear-all-btn"
+              hidden
+              disabled>
+        CLEAR ALL
+      </button>
+      <button type="button"
+              class="selection-move-btn"
+              id="photo-move-selected-btn"
+              hidden
+              disabled>
+        MOVE SELECTED
+      </button>
+      <button type="button"
+              class="selection-delete-btn"
+              id="photo-delete-selected-btn"
+              hidden
+              disabled>
+        DELETE SELECTED
+      </button>
+      <button type="button"
+              class="selection-cancel-btn"
+              id="photo-select-cancel-btn"
+              hidden>
+        CANCEL
+      </button>
+    {% endif %}
     <span class="items-count-text">{{ photos_count }} ITEMS</span>
   </div>
 </div>

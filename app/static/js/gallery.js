@@ -4,10 +4,12 @@
 
 document.addEventListener('DOMContentLoaded', () => {
   initTheme();
+  initPendingToast();
   initSidebar();
   initBreadcrumbScroll();
   initMobileMenu();
   initQuickFavourites();
+  initPhotoSelection();
   initSortDropdown();
   initSearch();
   initModals();
@@ -153,6 +155,58 @@ function getCsrfToken() {
 }
 
 window.getCsrfToken = getCsrfToken;
+
+/* ==========================================================================
+   Toast Notifications
+   ========================================================================== */
+function showToast(message, type = 'info') {
+  if (!message) return;
+  let container = document.getElementById('toast-container');
+  if (!container) {
+    container = document.createElement('div');
+    container.className = 'toast-container';
+    container.id = 'toast-container';
+    document.body.appendChild(container);
+  }
+
+  const toast = document.createElement('div');
+  toast.className = `toast toast-${type}`;
+  toast.setAttribute('role', type === 'error' ? 'alert' : 'status');
+
+  const textSpan = document.createElement('span');
+  textSpan.textContent = message;
+
+  const dismissBtn = document.createElement('button');
+  dismissBtn.type = 'button';
+  dismissBtn.className = 'tag-remove-btn';
+  dismissBtn.setAttribute('aria-label', 'Dismiss notification');
+  dismissBtn.textContent = '×';
+  dismissBtn.addEventListener('click', () => toast.remove());
+
+  toast.appendChild(textSpan);
+  toast.appendChild(dismissBtn);
+  container.appendChild(toast);
+
+  setTimeout(() => {
+    toast.style.opacity = '0';
+    toast.style.transition = 'opacity 0.4s';
+    setTimeout(() => toast.remove(), 400);
+  }, 4000);
+}
+
+function initPendingToast() {
+  try {
+    const raw = sessionStorage.getItem('sg_pending_toast');
+    if (!raw) return;
+    sessionStorage.removeItem('sg_pending_toast');
+    const parsed = JSON.parse(raw);
+    if (parsed && parsed.message) {
+      showToast(parsed.message, parsed.type || 'info');
+    }
+  } catch (_e) {
+    // Ignore storage errors in restricted browser contexts
+  }
+}
 
 /* ==========================================================================
    Theme Management (Desktop & Mobile with Per-User Persistence)
@@ -601,6 +655,7 @@ function initQuickFavourites() {
               const remaining = document.querySelectorAll('.photo-card').length;
               const itemsCountEl = document.querySelector('.items-count-text');
               if (itemsCountEl) itemsCountEl.textContent = `${remaining} ITEMS`;
+              document.dispatchEvent(new CustomEvent('sg:photos-changed'));
             }, 250);
           }
 
@@ -615,6 +670,603 @@ function initQuickFavourites() {
         btn.disabled = false;
         console.error('Failed to toggle favourite:', err);
       });
+    });
+  });
+}
+
+/* ==========================================================================
+   Photo Grid Selection Mode
+   ========================================================================== */
+function initPhotoSelection() {
+  const mainGrid = document.getElementById('main-photo-grid');
+  const selectBtn = document.getElementById('photo-select-mode-btn');
+  const selectAllBtn = document.getElementById('photo-select-all-btn');
+  const clearAllBtn = document.getElementById('photo-clear-all-btn');
+  const moveSelectedBtn = document.getElementById('photo-move-selected-btn');
+  const deleteSelectedBtn = document.getElementById('photo-delete-selected-btn');
+  const cancelBtn = document.getElementById('photo-select-cancel-btn');
+  const countEl = document.getElementById('photo-selection-count');
+
+  if (!mainGrid || !selectBtn || !cancelBtn) {
+    return;
+  }
+
+  const getDisplayedCards = () => Array.from(mainGrid.querySelectorAll('.photo-card'));
+
+  const updateCount = () => {
+    const cards = getDisplayedCards();
+    const totalCount = cards.length;
+    const selectedCount = cards.filter(card => card.classList.contains('is-selected')).length;
+    const isSelecting = mainGrid.classList.contains('is-selecting');
+    if (countEl) {
+      countEl.textContent = `${selectedCount} SELECTED`;
+    }
+    if (selectAllBtn) {
+      selectAllBtn.disabled = totalCount === 0;
+      selectAllBtn.setAttribute('aria-pressed', (totalCount > 0 && selectedCount === totalCount) ? 'true' : 'false');
+    }
+    if (clearAllBtn) {
+      clearAllBtn.disabled = selectedCount === 0;
+    }
+    if (moveSelectedBtn) {
+      moveSelectedBtn.hidden = !isSelecting || selectedCount === 0;
+      moveSelectedBtn.disabled = !isSelecting || selectedCount === 0;
+    }
+    if (deleteSelectedBtn) {
+      deleteSelectedBtn.hidden = !isSelecting || selectedCount === 0;
+      deleteSelectedBtn.disabled = !isSelecting || selectedCount === 0;
+    }
+  };
+
+  const setCardSelected = (card, isSelected) => {
+    if (!card) return;
+    card.classList.toggle('is-selected', isSelected);
+    card.setAttribute('data-selected', isSelected ? 'true' : 'false');
+    const checkboxBtn = card.querySelector('.photo-card-select-btn');
+    if (checkboxBtn) {
+      checkboxBtn.setAttribute('aria-checked', isSelected ? 'true' : 'false');
+    }
+  };
+
+  const toggleCardSelection = (card) => {
+    if (!card) return;
+    setCardSelected(card, !card.classList.contains('is-selected'));
+    updateCount();
+  };
+
+  const selectAllDisplayed = () => {
+    if (!mainGrid.classList.contains('is-selecting')) {
+      return;
+    }
+    getDisplayedCards().forEach(card => setCardSelected(card, true));
+    updateCount();
+  };
+
+  const clearAllSelections = () => {
+    getDisplayedCards().forEach(card => setCardSelected(card, false));
+    updateCount();
+  };
+
+  const enterSelectionMode = () => {
+    mainGrid.classList.add('is-selecting');
+    mainGrid.querySelectorAll('.photo-card-select-btn').forEach(btn => {
+      btn.hidden = false;
+    });
+    selectBtn.hidden = true;
+    selectBtn.setAttribute('aria-pressed', 'true');
+    if (selectAllBtn) selectAllBtn.hidden = false;
+    if (clearAllBtn) clearAllBtn.hidden = false;
+    cancelBtn.hidden = false;
+    if (countEl) countEl.hidden = false;
+    updateCount();
+  };
+
+  const exitSelectionMode = (restoreFocus = false) => {
+    getDisplayedCards().forEach(card => {
+      setCardSelected(card, false);
+      const btn = card.querySelector('.photo-card-select-btn');
+      if (btn) btn.hidden = true;
+    });
+    mainGrid.classList.remove('is-selecting');
+    if (selectAllBtn) {
+      selectAllBtn.hidden = true;
+      selectAllBtn.setAttribute('aria-pressed', 'false');
+    }
+    if (clearAllBtn) clearAllBtn.hidden = true;
+    cancelBtn.hidden = true;
+    if (countEl) countEl.hidden = true;
+    selectBtn.hidden = false;
+    selectBtn.setAttribute('aria-pressed', 'false');
+    updateCount();
+    if (restoreFocus) {
+      selectBtn.focus();
+    }
+  };
+
+  selectBtn.addEventListener('click', enterSelectionMode);
+  if (selectAllBtn) {
+    selectAllBtn.addEventListener('click', selectAllDisplayed);
+  }
+  if (clearAllBtn) {
+    clearAllBtn.addEventListener('click', clearAllSelections);
+  }
+  cancelBtn.addEventListener('click', () => exitSelectionMode(true));
+
+  mainGrid.addEventListener('click', (e) => {
+    if (!mainGrid.classList.contains('is-selecting')) {
+      return;
+    }
+    if (e.target.closest('.photo-card-fav-btn')) {
+      return;
+    }
+    const card = e.target.closest('.photo-card');
+    if (!card) {
+      return;
+    }
+    e.preventDefault();
+    e.stopPropagation();
+    toggleCardSelection(card);
+  }, true);
+
+  mainGrid.addEventListener('keydown', (e) => {
+    if (!mainGrid.classList.contains('is-selecting')) {
+      return;
+    }
+    if (e.target.classList.contains('photo-card') && (e.key === 'Enter' || e.key === ' ')) {
+      e.preventDefault();
+      toggleCardSelection(e.target);
+    }
+  });
+
+  document.addEventListener('keydown', (e) => {
+    if (e.key !== 'Escape' || !mainGrid.classList.contains('is-selecting')) {
+      return;
+    }
+    const lightbox = document.getElementById('lightbox-modal');
+    const openModal = document.querySelector('.modal-backdrop.show');
+    if ((lightbox && lightbox.classList.contains('active')) || openModal) {
+      return;
+    }
+    exitSelectionMode(true);
+  });
+
+  document.addEventListener('sg:photos-changed', updateCount);
+  initMovePhotosModal(mainGrid, moveSelectedBtn, exitSelectionMode);
+  initDeletePhotosModal(mainGrid, deleteSelectedBtn, exitSelectionMode);
+}
+
+function submitSelectionBulkJson(url, payload, fallbackError) {
+  return fetch(url, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      'X-CSRFToken': getCsrfToken(),
+      'X-Requested-With': 'XMLHttpRequest',
+    },
+    body: JSON.stringify(payload),
+  }).then(async (res) => {
+    let data = null;
+    try {
+      data = await res.json();
+    } catch (_e) {
+      data = null;
+    }
+    if (res.ok && data && data.success) {
+      return { ok: true, data };
+    }
+    const errMsg = (data && data.error)
+      ? data.error
+      : (res.status === 403
+        ? 'Security verification (CSRF) failed. Please refresh the page and try again.'
+        : `${fallbackError} (HTTP ${res.status}).`);
+    return { ok: false, error: errMsg };
+  });
+}
+
+function completeBulkSelectionSuccess(successMsg) {
+  try {
+    sessionStorage.setItem('sg_pending_toast', JSON.stringify({ message: successMsg, type: 'success' }));
+  } catch (_e) {
+    // Ignore storage errors
+  }
+  showToast(successMsg, 'success');
+  window.location.reload();
+}
+
+function trapModalTabFocus(modal, e) {
+  const focusables = Array.from(modal.querySelectorAll('button:not(:disabled)')).filter(el => el.offsetParent !== null);
+  if (focusables.length === 0) return;
+  const first = focusables[0];
+  const last = focusables[focusables.length - 1];
+  if (e.shiftKey && document.activeElement === first) {
+    e.preventDefault();
+    last.focus();
+  } else if (!e.shiftKey && document.activeElement === last) {
+    e.preventDefault();
+    first.focus();
+  }
+}
+
+/* ==========================================================================
+   Destination Folder Picker Modal (Bulk Photo Move)
+   ========================================================================== */
+function initMovePhotosModal(mainGrid, moveSelectedBtn, exitSelectionMode) {
+  const modal = document.getElementById('move-photos-modal');
+  const closeBtn = document.getElementById('move-photos-close');
+  const cancelBtn = document.getElementById('move-photos-cancel');
+  const confirmBtn = document.getElementById('move-photos-confirm-btn');
+  const errorBanner = document.getElementById('move-photos-error');
+  const destinationLabel = document.getElementById('move-destination-label');
+  const tree = document.getElementById('move-folder-tree');
+
+  if (!modal || !moveSelectedBtn || !confirmBtn) {
+    return;
+  }
+
+  let selectedDestinationId = null;
+  let lastFocusedBeforeModal = null;
+  let isSubmitting = false;
+
+  const getSelectedPhotoIds = () => (
+    Array.from(mainGrid.querySelectorAll('.photo-card.is-selected'))
+      .map(card => parseInt(card.getAttribute('data-photo-id'), 10))
+      .filter(id => Number.isInteger(id) && id > 0)
+  );
+
+  const clearError = () => {
+    if (errorBanner) {
+      errorBanner.textContent = '';
+      errorBanner.hidden = true;
+    }
+  };
+
+  const showError = (msg) => {
+    if (errorBanner) {
+      errorBanner.textContent = msg;
+      errorBanner.hidden = false;
+    }
+  };
+
+  const resetDestinationSelection = () => {
+    selectedDestinationId = null;
+    if (destinationLabel) {
+      destinationLabel.textContent = 'None selected';
+    }
+    confirmBtn.disabled = true;
+    confirmBtn.textContent = 'MOVE';
+    if (tree) {
+      tree.querySelectorAll('.move-folder-option-btn').forEach(btn => {
+        btn.classList.remove('is-selected');
+        btn.setAttribute('aria-pressed', 'false');
+        const node = btn.closest('.move-folder-node');
+        if (node) node.setAttribute('aria-selected', 'false');
+      });
+    }
+  };
+
+  const setNodeExpanded = (node, expanded) => {
+    if (!node) return;
+    const toggleBtn = node.querySelector(':scope > .move-folder-row > .move-folder-toggle-btn');
+    const childGroup = node.querySelector(':scope > .move-folder-children');
+    if (!toggleBtn || !childGroup) return;
+    childGroup.hidden = !expanded;
+    toggleBtn.classList.toggle('expanded', expanded);
+    toggleBtn.setAttribute('aria-expanded', expanded ? 'true' : 'false');
+    node.setAttribute('aria-expanded', expanded ? 'true' : 'false');
+  };
+
+  const openModal = () => {
+    const selectedIds = getSelectedPhotoIds();
+    if (selectedIds.length === 0) {
+      return;
+    }
+    lastFocusedBeforeModal = document.activeElement;
+    clearError();
+    resetDestinationSelection();
+    modal.classList.add('show');
+
+    const firstTarget = (tree && tree.querySelector('.move-folder-option-btn')) || cancelBtn || closeBtn;
+    if (firstTarget) {
+      setTimeout(() => firstTarget.focus(), 30);
+    }
+  };
+
+  const closeModal = () => {
+    if (isSubmitting || !modal.classList.contains('show')) {
+      return;
+    }
+    modal.classList.remove('show');
+    clearError();
+    resetDestinationSelection();
+    if (lastFocusedBeforeModal && typeof lastFocusedBeforeModal.focus === 'function' && document.contains(lastFocusedBeforeModal)) {
+      lastFocusedBeforeModal.focus();
+    } else if (moveSelectedBtn && !moveSelectedBtn.hidden) {
+      moveSelectedBtn.focus();
+    }
+  };
+
+  moveSelectedBtn.addEventListener('click', openModal);
+  if (closeBtn) closeBtn.addEventListener('click', closeModal);
+  if (cancelBtn) cancelBtn.addEventListener('click', closeModal);
+
+  modal.addEventListener('click', (e) => {
+    if (e.target === modal) {
+      closeModal();
+    }
+  });
+
+  if (tree) {
+    tree.addEventListener('click', (e) => {
+      if (isSubmitting) return;
+      const toggleBtn = e.target.closest('.move-folder-toggle-btn');
+      if (toggleBtn) {
+        const node = toggleBtn.closest('.move-folder-node');
+        const isExpanded = toggleBtn.getAttribute('aria-expanded') === 'true';
+        setNodeExpanded(node, !isExpanded);
+        return;
+      }
+
+      const optionBtn = e.target.closest('.move-folder-option-btn');
+      if (optionBtn) {
+        const folderId = parseInt(optionBtn.getAttribute('data-folder-id'), 10);
+        if (!Number.isInteger(folderId) || folderId <= 0) return;
+
+        tree.querySelectorAll('.move-folder-option-btn').forEach(btn => {
+          btn.classList.remove('is-selected');
+          btn.setAttribute('aria-pressed', 'false');
+          const n = btn.closest('.move-folder-node');
+          if (n) n.setAttribute('aria-selected', 'false');
+        });
+
+        optionBtn.classList.add('is-selected');
+        optionBtn.setAttribute('aria-pressed', 'true');
+        const activeNode = optionBtn.closest('.move-folder-node');
+        if (activeNode) activeNode.setAttribute('aria-selected', 'true');
+
+        selectedDestinationId = folderId;
+        if (destinationLabel) {
+          destinationLabel.textContent = optionBtn.getAttribute('data-folder-path') || optionBtn.textContent.trim();
+        }
+        confirmBtn.disabled = false;
+        clearError();
+      }
+    });
+
+    tree.addEventListener('keydown', (e) => {
+      const node = e.target.closest('.move-folder-node');
+      if (!node) return;
+      const toggleBtn = node.querySelector(':scope > .move-folder-row > .move-folder-toggle-btn');
+      if (e.key === 'ArrowRight' && toggleBtn && toggleBtn.getAttribute('aria-expanded') !== 'true') {
+        e.preventDefault();
+        setNodeExpanded(node, true);
+      } else if (e.key === 'ArrowLeft' && toggleBtn && toggleBtn.getAttribute('aria-expanded') === 'true') {
+        e.preventDefault();
+        setNodeExpanded(node, false);
+      }
+    });
+  }
+
+  // Focus trap & Escape handling inside Move Photos Modal
+  document.addEventListener('keydown', (e) => {
+    if (!modal.classList.contains('show')) {
+      return;
+    }
+    if (e.key === 'Escape') {
+      e.preventDefault();
+      e.stopPropagation();
+      closeModal();
+      return;
+    }
+    if (e.key === 'Tab') {
+      trapModalTabFocus(modal, e);
+    }
+  });
+
+  // Final Move confirmation (only triggered when Move button is explicitly activated)
+  confirmBtn.addEventListener('click', () => {
+    if (isSubmitting || !selectedDestinationId) {
+      return;
+    }
+    const imageIds = getSelectedPhotoIds();
+    if (imageIds.length === 0) {
+      showError('Select at least one photo to move.');
+      return;
+    }
+
+    const moveUrl = modal.getAttribute('data-move-url') || '/photos/move/';
+    const destId = selectedDestinationId;
+    isSubmitting = true;
+    modal.setAttribute('aria-busy', 'true');
+    confirmBtn.disabled = true;
+    confirmBtn.textContent = 'MOVING...';
+    if (cancelBtn) cancelBtn.disabled = true;
+    if (closeBtn) closeBtn.disabled = true;
+    clearError();
+
+    const restoreIdleState = () => {
+      isSubmitting = false;
+      modal.removeAttribute('aria-busy');
+      confirmBtn.disabled = !selectedDestinationId;
+      confirmBtn.textContent = 'MOVE';
+      if (cancelBtn) cancelBtn.disabled = false;
+      if (closeBtn) closeBtn.disabled = false;
+    };
+
+    submitSelectionBulkJson(
+      moveUrl,
+      { image_ids: imageIds, destination_folder_id: destId },
+      'Failed to move selected photos',
+    )
+    .then(({ ok, data, error }) => {
+      if (ok) {
+        const successMsg = data.message || `Moved ${data.moved_count || imageIds.length} photo(s).`;
+        const currentFolderParam = new URLSearchParams(window.location.search).get('folder');
+        if (currentFolderParam && currentFolderParam !== 'all' && currentFolderParam !== String(destId)) {
+          (data.moved_ids || imageIds).forEach(id => {
+            const card = mainGrid.querySelector(`.photo-card[data-photo-id="${id}"]`);
+            if (card) card.remove();
+          });
+        }
+        restoreIdleState();
+        closeModal();
+        if (typeof exitSelectionMode === 'function') {
+          exitSelectionMode(false);
+        }
+        completeBulkSelectionSuccess(successMsg);
+      } else {
+        restoreIdleState();
+        showError(error);
+      }
+    })
+    .catch(() => {
+      restoreIdleState();
+      showError('Network error moving selected photos. Please try again.');
+    });
+  });
+}
+
+/* ==========================================================================
+   Bulk Delete Selected Photos Confirmation Modal
+   ========================================================================== */
+function initDeletePhotosModal(mainGrid, deleteSelectedBtn, exitSelectionMode) {
+  const modal = document.getElementById('delete-photos-modal');
+  const closeBtn = document.getElementById('delete-photos-close');
+  const cancelBtn = document.getElementById('delete-photos-cancel');
+  const confirmBtn = document.getElementById('delete-photos-confirm-btn');
+  const messageEl = document.getElementById('delete-photos-message');
+  const errorBanner = document.getElementById('delete-photos-error');
+
+  if (!modal || !deleteSelectedBtn || !confirmBtn) {
+    return;
+  }
+
+  let isSubmitting = false;
+  let lastFocusedBeforeModal = null;
+
+  const getSelectedPhotoIds = () => (
+    Array.from(mainGrid.querySelectorAll('.photo-card.is-selected'))
+      .map(card => parseInt(card.getAttribute('data-photo-id'), 10))
+      .filter(id => Number.isInteger(id) && id > 0)
+  );
+
+  const clearError = () => {
+    if (errorBanner) {
+      errorBanner.textContent = '';
+      errorBanner.hidden = true;
+    }
+  };
+
+  const showError = (msg) => {
+    if (errorBanner) {
+      errorBanner.textContent = msg;
+      errorBanner.hidden = false;
+    }
+  };
+
+  const openModal = () => {
+    const selectedIds = getSelectedPhotoIds();
+    if (selectedIds.length === 0) return;
+
+    lastFocusedBeforeModal = document.activeElement;
+    clearError();
+    if (messageEl) {
+      const noun = selectedIds.length === 1 ? 'photo' : 'photos';
+      messageEl.textContent = `Permanently delete ${selectedIds.length} selected ${noun}? This removes the original files, previews, and thumbnails from storage and cannot be undone.`;
+    }
+    confirmBtn.disabled = false;
+    confirmBtn.textContent = 'DELETE';
+    modal.classList.add('show');
+    if (cancelBtn) {
+      setTimeout(() => cancelBtn.focus(), 30);
+    }
+  };
+
+  const closeModal = () => {
+    if (isSubmitting || !modal.classList.contains('show')) return;
+    modal.classList.remove('show');
+    clearError();
+    if (lastFocusedBeforeModal && typeof lastFocusedBeforeModal.focus === 'function' && document.contains(lastFocusedBeforeModal)) {
+      lastFocusedBeforeModal.focus();
+    } else if (!deleteSelectedBtn.hidden) {
+      deleteSelectedBtn.focus();
+    }
+  };
+
+  deleteSelectedBtn.addEventListener('click', openModal);
+  if (closeBtn) closeBtn.addEventListener('click', closeModal);
+  if (cancelBtn) cancelBtn.addEventListener('click', closeModal);
+
+  modal.addEventListener('click', (e) => {
+    if (e.target === modal) {
+      closeModal();
+    }
+  });
+
+  document.addEventListener('keydown', (e) => {
+    if (!modal.classList.contains('show')) return;
+    if (e.key === 'Escape') {
+      e.preventDefault();
+      e.stopPropagation();
+      closeModal();
+      return;
+    }
+    if (e.key === 'Tab') {
+      trapModalTabFocus(modal, e);
+    }
+  });
+
+  confirmBtn.addEventListener('click', () => {
+    if (isSubmitting) return;
+    const imageIds = getSelectedPhotoIds();
+    if (imageIds.length === 0) {
+      showError('Select at least one photo to delete.');
+      return;
+    }
+
+    const deleteUrl = modal.getAttribute('data-delete-url') || '/photos/delete/';
+    isSubmitting = true;
+    modal.setAttribute('aria-busy', 'true');
+    confirmBtn.disabled = true;
+    confirmBtn.textContent = 'DELETING...';
+    if (cancelBtn) cancelBtn.disabled = true;
+    if (closeBtn) closeBtn.disabled = true;
+    clearError();
+
+    const restoreIdleState = () => {
+      isSubmitting = false;
+      modal.removeAttribute('aria-busy');
+      confirmBtn.disabled = false;
+      confirmBtn.textContent = 'DELETE';
+      if (cancelBtn) cancelBtn.disabled = false;
+      if (closeBtn) closeBtn.disabled = false;
+    };
+
+    submitSelectionBulkJson(
+      deleteUrl,
+      { image_ids: imageIds },
+      'Failed to delete selected photos',
+    )
+    .then(({ ok, data, error }) => {
+      if (ok) {
+        const successMsg = data.message || `Deleted ${data.deleted_count || imageIds.length} photo(s).`;
+        (data.deleted_ids || imageIds).forEach(id => {
+          const card = mainGrid.querySelector(`.photo-card[data-photo-id="${id}"]`);
+          if (card) card.remove();
+        });
+        restoreIdleState();
+        closeModal();
+        if (typeof exitSelectionMode === 'function') {
+          exitSelectionMode(false);
+        }
+        completeBulkSelectionSuccess(successMsg);
+      } else {
+        restoreIdleState();
+        showError(error);
+      }
+    })
+    .catch(() => {
+      restoreIdleState();
+      showError('Network error deleting selected photos. Please try again.');
     });
   });
 }

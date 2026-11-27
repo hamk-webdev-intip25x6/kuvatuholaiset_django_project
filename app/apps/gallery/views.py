@@ -7,6 +7,7 @@ from django.urls import reverse
 from django.contrib.auth.decorators import login_required
 from django.views.decorators.http import require_POST, require_GET, require_safe
 from django.http import JsonResponse, HttpResponse, Http404, FileResponse
+from django.db import transaction
 from django.db.models import Q, Count, F
 from django.utils import timezone
 from django.utils.http import url_has_allowed_host_and_scheme
@@ -442,6 +443,120 @@ def photo_delete(request, pk):
     return JsonResponse({
         'success': True,
         'message': f"Deleted {filename}."
+    })
+
+
+def _parse_bulk_photo_json(request):
+    """Validate application/json object payload and non-empty positive integer image_ids."""
+    if request.content_type != 'application/json':
+        return None, JsonResponse(
+            {'success': False, 'error': 'Content-Type must be application/json.'},
+            status=400,
+        )
+
+    try:
+        payload = json.loads((request.body or b'').decode('utf-8'))
+    except (ValueError, UnicodeDecodeError):
+        return None, JsonResponse({'success': False, 'error': 'Invalid JSON payload.'}, status=400)
+
+    if not isinstance(payload, dict):
+        return None, JsonResponse({'success': False, 'error': 'JSON body must be an object.'}, status=400)
+
+    raw_image_ids = payload.get('image_ids')
+    if not isinstance(raw_image_ids, list) or not raw_image_ids:
+        return None, JsonResponse(
+            {'success': False, 'error': 'image_ids must be a non-empty list of photo IDs.'},
+            status=400,
+        )
+
+    if any(isinstance(item, bool) or not isinstance(item, int) or item <= 0 for item in raw_image_ids):
+        return None, JsonResponse(
+            {'success': False, 'error': 'All image_ids must be positive integers.'},
+            status=400,
+        )
+
+    return (payload, list(dict.fromkeys(raw_image_ids))), None
+
+
+@login_required
+@require_POST
+def photo_bulk_move(request):
+    parsed, error_resp = _parse_bulk_photo_json(request)
+    if error_resp is not None:
+        return error_resp
+
+    payload, unique_ids = parsed
+    dest_folder_id = payload.get('destination_folder_id')
+    if isinstance(dest_folder_id, bool) or not isinstance(dest_folder_id, int) or dest_folder_id <= 0:
+        return JsonResponse(
+            {'success': False, 'error': 'destination_folder_id must be a positive integer.'},
+            status=400,
+        )
+
+    with transaction.atomic():
+        destination_folder = Folder.objects.filter(id=dest_folder_id, owner=request.user).first()
+        if destination_folder is None:
+            return JsonResponse(
+                {'success': False, 'error': 'Destination folder not found.'},
+                status=404,
+            )
+
+        found_ids = list(
+            Photo.objects.filter(id__in=unique_ids, owner=request.user).values_list('id', flat=True)
+        )
+        if len(found_ids) != len(unique_ids):
+            return JsonResponse(
+                {'success': False, 'error': 'One or more selected photos were not found.'},
+                status=404,
+            )
+
+        moved_count = Photo.objects.filter(
+            id__in=found_ids,
+            owner=request.user,
+        ).update(folder=destination_folder, date_modified=timezone.now())
+
+        if moved_count != len(unique_ids):
+            raise RuntimeError('Bulk move updated an unexpected number of photos.')
+
+    return JsonResponse({
+        'success': True,
+        'moved_count': moved_count,
+        'moved_ids': unique_ids,
+        'destination_folder_id': destination_folder.id,
+        'destination_folder_name': destination_folder.name,
+        'message': f"Moved {moved_count} photo(s) to '{destination_folder.name}'.",
+    })
+
+
+@login_required
+@require_POST
+def photo_bulk_delete(request):
+    parsed, error_resp = _parse_bulk_photo_json(request)
+    if error_resp is not None:
+        return error_resp
+
+    _, unique_ids = parsed
+
+    with transaction.atomic():
+        found_ids = list(
+            Photo.objects.filter(id__in=unique_ids, owner=request.user).values_list('id', flat=True)
+        )
+        if len(found_ids) != len(unique_ids):
+            return JsonResponse(
+                {'success': False, 'error': 'One or more selected photos were not found.'},
+                status=404,
+            )
+
+        _, deleted_per_model = Photo.objects.filter(id__in=found_ids, owner=request.user).delete()
+        deleted_count = deleted_per_model.get(Photo._meta.label, 0)
+        if deleted_count != len(unique_ids):
+            raise RuntimeError('Bulk delete removed an unexpected number of photos.')
+
+    return JsonResponse({
+        'success': True,
+        'deleted_count': deleted_count,
+        'deleted_ids': unique_ids,
+        'message': f"Deleted {deleted_count} photo(s).",
     })
 
 

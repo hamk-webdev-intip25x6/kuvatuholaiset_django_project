@@ -521,3 +521,80 @@ class FolderHierarchyViewAndDeletionTests(TestCase):
                 self.assertEqual(resp_c_root.status_code, 200)
                 self.assertNotIn('id="child-folders-grid"', resp_c_root.content.decode('utf-8'))
                 self.assertContains(resp_c_root, 'Select a folder in the sidebar to inspect its media.')
+
+
+class PhotoSelectionModeUiTests(TestCase):
+    def setUp(self):
+        self.user = User.objects.create_user(username='selector', password='Password123!')
+        self.client = Client()
+        self.assertTrue(self.client.login(username='selector', password='Password123!'))
+        self.folder = Folder.objects.create(owner=self.user, name='SelectFolder')
+        self.empty_folder = Folder.objects.create(owner=self.user, name='EmptySelectFolder')
+        self.index_url = reverse('gallery:index')
+
+    def _create_photo(self, filename='sel.jpg'):
+        img = Image.new('RGB', (40, 40), color='blue')
+        buf = io.BytesIO()
+        img.save(buf, format='JPEG')
+        buf.seek(0)
+        uploaded = SimpleUploadedFile(filename, buf.read(), content_type='image/jpeg')
+        return Photo.objects.create(
+            owner=self.user,
+            folder=self.folder,
+            original_file=uploaded,
+            original_filename=filename,
+            file_format='JPEG',
+            file_size=128,
+            width=40,
+            height=40,
+        )
+
+    def test_selection_mode_controls_hidden_initially_and_absent_when_empty(self):
+        with tempfile.TemporaryDirectory() as tmp_media:
+            with override_settings(MEDIA_ROOT=tmp_media):
+                p1 = self._create_photo('one.jpg')
+                p2 = self._create_photo('two.jpg')
+                nested = Folder.objects.create(owner=self.user, name='NestedDest', parent=self.folder)
+                other_user = User.objects.create_user(username='otherpicker', password='Password123!')
+                other_folder = Folder.objects.create(owner=other_user, name='OtherUserSecretFolder')
+
+                resp = self.client.get(f"{self.index_url}?folder={self.folder.id}")
+                self.assertEqual(resp.status_code, 200)
+                html = resp.content.decode('utf-8')
+
+                # Select button is visible; Select All, Clear All, Move Selected, Delete Selected, Cancel, and selected count start hidden
+                self.assertIn('id="photo-select-mode-btn"', html)
+                self.assertRegex(html, r'<button[^>]*id="photo-select-all-btn"[^>]*\bhidden\b')
+                self.assertRegex(html, r'<button[^>]*id="photo-clear-all-btn"[^>]*\bhidden\b')
+                self.assertRegex(html, r'<button[^>]*id="photo-move-selected-btn"[^>]*\bhidden\b[^>]*\bdisabled\b')
+                self.assertRegex(html, r'<button[^>]*id="photo-delete-selected-btn"[^>]*\bhidden\b[^>]*\bdisabled\b')
+                self.assertRegex(html, r'<button[^>]*id="photo-select-cancel-btn"[^>]*\bhidden\b')
+                self.assertRegex(html, r'<span[^>]*id="photo-selection-count"[^>]*\bhidden\b')
+
+                # Destination folder picker and bulk delete confirmation modals render cleanly
+                self.assertIn('id="move-photos-modal"', html)
+                self.assertIn('id="delete-photos-modal"', html)
+                self.assertIn('role="dialog"', html)
+                self.assertRegex(html, r'<button[^>]*id="move-photos-confirm-btn"[^>]*\bdisabled\b')
+                self.assertIn(f'data-folder-id="{self.folder.id}"', html)
+                self.assertIn(f'data-folder-id="{nested.id}"', html)
+                self.assertIn('NestedDest', html)
+                self.assertNotIn(f'data-folder-id="{other_folder.id}"', html)
+                self.assertNotIn('OtherUserSecretFolder', html)
+
+                # Selection checkboxes exist on each photo card but start hidden and unchecked
+                for photo in (p1, p2):
+                    self.assertRegex(
+                        html,
+                        rf'<button[^>]*class="photo-card-select-btn"[^>]*role="checkbox"[^>]*aria-checked="false"[^>]*data-photo-id="{photo.id}"[^>]*\bhidden\b',
+                    )
+
+                # Empty folder does not render Select, Select All, Clear All, Move Selected, or Delete Selected buttons
+                resp_empty = self.client.get(f"{self.index_url}?folder={self.empty_folder.id}")
+                self.assertEqual(resp_empty.status_code, 200)
+                empty_html = resp_empty.content.decode('utf-8')
+                self.assertNotIn('id="photo-select-mode-btn"', empty_html)
+                self.assertNotIn('id="photo-select-all-btn"', empty_html)
+                self.assertNotIn('id="photo-clear-all-btn"', empty_html)
+                self.assertNotIn('id="photo-move-selected-btn"', empty_html)
+                self.assertNotIn('id="photo-delete-selected-btn"', empty_html)

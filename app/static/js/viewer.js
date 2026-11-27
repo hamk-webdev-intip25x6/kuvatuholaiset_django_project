@@ -156,6 +156,11 @@ class LightboxViewer {
     }, { passive: true });
   }
 
+  isSelectionModeActive() {
+    const mainGrid = document.getElementById('main-photo-grid');
+    return Boolean(mainGrid && mainGrid.classList.contains('is-selecting'));
+  }
+
   refreshPhotoList() {
     const cards = document.querySelectorAll('.photo-card');
     this.photos = Array.from(cards).map(card => ({
@@ -167,6 +172,7 @@ class LightboxViewer {
 
     cards.forEach((card, idx) => {
       card.addEventListener('click', () => {
+        if (this.isSelectionModeActive()) return;
         this.open(idx);
       });
     });

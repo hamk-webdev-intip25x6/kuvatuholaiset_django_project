@@ -99,3 +99,62 @@
     </div>
   </div>
 </div>
+
+<!-- Move Selected Photos Modal -->
+<div class="modal-backdrop"
+     id="move-photos-modal"
+     role="dialog"
+     aria-modal="true"
+     aria-labelledby="move-photos-title"
+     data-move-url="{% url 'gallery:photo_bulk_move' %}">
+  <div class="modal-card move-photos-card">
+    <div class="modal-header">
+      <h3 class="modal-title" id="move-photos-title">MOVE SELECTED PHOTOS</h3>
+      <button type="button" class="modal-close-btn" id="move-photos-close" aria-label="Close">&times;</button>
+    </div>
+    <div class="modal-body">
+      <div id="move-photos-error" class="form-error-banner" role="alert" hidden></div>
+      <div class="move-destination-summary" id="move-destination-summary" aria-live="polite">
+        <span class="move-destination-summary-label">DESTINATION:</span>
+        <strong class="move-destination-summary-value" id="move-destination-label">None selected</strong>
+      </div>
+
+      {% if folder_tree %}
+        <div class="move-folder-tree-container">
+          <ul class="move-folder-tree" id="move-folder-tree" role="tree" aria-label="Destination folders">
+            {% include 'gallery/partials/move_folder_tree_node.html' with nodes=folder_tree %}
+          </ul>
+        </div>
+      {% else %}
+        <p class="move-folder-empty">No folders available. Create a folder first.</p>
+      {% endif %}
+    </div>
+    <div class="modal-footer">
+      <button type="button" class="btn-secondary" id="move-photos-cancel">CANCEL</button>
+      <button type="button" class="btn-solid-amber" id="move-photos-confirm-btn" disabled>MOVE</button>
+    </div>
+  </div>
+</div>
+
+<!-- Bulk Delete Selected Photos Confirmation Modal -->
+<div class="modal-backdrop"
+     id="delete-photos-modal"
+     role="dialog"
+     aria-modal="true"
+     aria-labelledby="delete-photos-title"
+     data-delete-url="{% url 'gallery:photo_bulk_delete' %}">
+  <div class="modal-card">
+    <div class="modal-header">
+      <h3 class="modal-title" id="delete-photos-title">DELETE SELECTED PHOTOS</h3>
+      <button type="button" class="modal-close-btn" id="delete-photos-close" aria-label="Close">&times;</button>
+    </div>
+    <div class="modal-body">
+      <div id="delete-photos-error" class="form-error-banner" role="alert" hidden></div>
+      <p id="delete-photos-message" class="delete-folder-message"></p>
+    </div>
+    <div class="modal-footer">
+      <button type="button" class="btn-secondary" id="delete-photos-cancel">CANCEL</button>
+      <button type="button" class="btn-danger" id="delete-photos-confirm-btn">DELETE</button>
+    </div>
+  </div>
+</div>

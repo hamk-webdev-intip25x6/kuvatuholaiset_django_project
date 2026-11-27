@@ -10,6 +10,20 @@
          aria-label="View photo {{ photo.original_filename }}">
       
       <div class="photo-card-thumb-wrap">
+        <!-- Selection Control (Visible only in selection mode) -->
+        <button type="button"
+                class="photo-card-select-btn"
+                role="checkbox"
+                aria-checked="false"
+                data-photo-id="{{ photo.id }}"
+                title="Select {{ photo.original_filename }}"
+                aria-label="Select {{ photo.original_filename }}"
+                hidden>
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <polyline points="20 6 9 17 4 12"></polyline>
+          </svg>
+        </button>
+
         <!-- Top-left Media Badge -->
         <div class="photo-card-badge">
           <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">

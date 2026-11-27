@@ -1,0 +1,49 @@
+{% for node in nodes %}
+  <li class="move-folder-node"
+      role="treeitem"
+      aria-selected="false"
+      {% if node.has_children %}aria-expanded="false"{% endif %}
+      data-folder-id="{{ node.folder.id }}">
+    <div class="move-folder-row">
+      {% if node.has_children %}
+        <button type="button"
+                class="move-folder-toggle-btn"
+                data-folder-id="{{ node.folder.id }}"
+                aria-expanded="false"
+                aria-controls="move-folder-children-{{ node.folder.id }}"
+                aria-label="Toggle {{ node.folder.name }} subfolders"
+                title="Expand or collapse subfolders">
+          <svg class="folder-toggle-chevron" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <polyline points="9 18 15 12 9 6"></polyline>
+          </svg>
+        </button>
+      {% else %}
+        <span class="folder-toggle-spacer" aria-hidden="true"></span>
+      {% endif %}
+
+      <button type="button"
+              class="move-folder-option-btn"
+              data-folder-id="{{ node.folder.id }}"
+              data-folder-path="{{ node.full_path }}"
+              aria-pressed="false">
+        <svg class="folder-icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"></path>
+        </svg>
+        <span class="move-folder-option-name" title="{{ node.full_path }}">{{ node.folder.name }}</span>
+        {% if active_folder and active_folder.id == node.folder.id %}
+          <span class="move-folder-current-tag">CURRENT</span>
+        {% endif %}
+        <span class="move-folder-count">{{ node.photo_count }}</span>
+      </button>
+    </div>
+
+    {% if node.has_children %}
+      <ul class="move-folder-children"
+          id="move-folder-children-{{ node.folder.id }}"
+          role="group"
+          hidden>
+        {% include 'gallery/partials/move_folder_tree_node.html' with nodes=node.children %}
+      </ul>
+    {% endif %}
+  </li>
+{% endfor %}
