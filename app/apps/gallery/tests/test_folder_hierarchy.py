@@ -371,3 +371,65 @@ class FolderHierarchyViewAndDeletionTests(TestCase):
         self.assertEqual(resp_cycle.status_code, 400)
         alice_root.refresh_from_db()
         self.assertIsNone(alice_root.parent_id)
+
+    def test_library_root_breadcrumb_navigation_and_isolation(self):
+        root_a = Folder.objects.create(owner=self.user_a, name='Trips')
+        child_a = Folder.objects.create(owner=self.user_a, name='Japan', parent=root_a)
+        leaf_a = Folder.objects.create(owner=self.user_a, name='Kyoto', parent=child_a)
+        Folder.objects.create(owner=self.user_b, name='BobPrivate')
+
+        # Nested folder renders clickable Library root link alongside existing ancestor links
+        resp_leaf = self.client_a.get(f"{self.index_url}?folder={leaf_a.id}")
+        self.assertEqual(resp_leaf.status_code, 200)
+        html_leaf = resp_leaf.content.decode('utf-8')
+        self.assertRegex(
+            html_leaf,
+            rf'<a[^>]*href="{re.escape(self.index_url)}"[^>]*class="breadcrumb-root"[^>]*>\s*LIBRARY\s*</a>',
+        )
+        self.assertContains(resp_leaf, f'href="{self.index_url}?folder={root_a.id}" class="breadcrumb-ancestor"')
+        self.assertContains(resp_leaf, f'href="{self.index_url}?folder={child_a.id}" class="breadcrumb-ancestor"')
+        self.assertContains(resp_leaf, '<span class="breadcrumb-current">KYOTO</span>')
+
+        # All Media view also renders clickable Library root link
+        resp_all = self.client_a.get(f"{self.index_url}?folder=all")
+        self.assertEqual(resp_all.status_code, 200)
+        self.assertRegex(
+            resp_all.content.decode('utf-8'),
+            rf'<a[^>]*href="{re.escape(self.index_url)}"[^>]*class="breadcrumb-root"[^>]*>\s*LIBRARY\s*</a>',
+        )
+
+        # Following the Library root link opens authenticated user's media root without exposing other users' folders
+        resp_root = self.client_a.get(self.index_url)
+        self.assertEqual(resp_root.status_code, 200)
+        self.assertIsNone(resp_root.context['active_folder'])
+        self.assertFalse(resp_root.context['all_media_mode'])
+        self.assertContains(resp_root, 'CHOOSE A FOLDER')
+        self.assertContains(resp_root, 'Trips')
+        self.assertNotContains(resp_root, 'BobPrivate')
+
+    def test_long_nested_breadcrumb_renders_single_line_scrollable_container(self):
+        parent = None
+        folders = []
+        long_names = [
+            'Archive_2026_Collection',
+            'International_Expeditions',
+            'Northern_Hemisphere_Scandinavia',
+            'Winter_Photography_Sessions_Long_Folder_Name_Check',
+        ]
+        for name in long_names:
+            parent = Folder.objects.create(owner=self.user_a, name=name, parent=parent)
+            folders.append(parent)
+
+        leaf = folders[-1]
+        resp = self.client_a.get(f"{self.index_url}?folder={leaf.id}")
+        self.assertEqual(resp.status_code, 200)
+        html = resp.content.decode('utf-8')
+
+        self.assertIn('<nav class="breadcrumb-trail" aria-label="Breadcrumb">', html)
+        self.assertIn(f'<a href="{self.index_url}" class="breadcrumb-root" draggable="false">LIBRARY</a>', html)
+        for ancestor in folders[:-1]:
+            self.assertIn(
+                f'<a href="{self.index_url}?folder={ancestor.id}" class="breadcrumb-ancestor" draggable="false">{ancestor.name.upper()}</a>',
+                html,
+            )
+        self.assertIn(f'<span class="breadcrumb-current">{leaf.name.upper()}</span>', html)

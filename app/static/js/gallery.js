@@ -5,6 +5,7 @@
 document.addEventListener('DOMContentLoaded', () => {
   initTheme();
   initSidebar();
+  initBreadcrumbScroll();
   initMobileMenu();
   initQuickFavourites();
   initSortDropdown();
@@ -13,6 +14,116 @@ document.addEventListener('DOMContentLoaded', () => {
   initFolderActions();
   initUploadForm();
 });
+
+/* ==========================================================================
+   Breadcrumb Horizontal Auto-Scroll & Pointer Drag-to-Scroll
+   ========================================================================== */
+function initBreadcrumbScroll() {
+  const trail = document.querySelector('.breadcrumb-trail');
+  if (!trail) {
+    return;
+  }
+
+  let userScrolled = false;
+  let programmaticScroll = false;
+
+  const updateScrollableState = () => {
+    trail.classList.toggle('is-scrollable', trail.scrollWidth > trail.clientWidth);
+  };
+
+  const scrollToCurrent = () => {
+    updateScrollableState();
+    if (userScrolled || trail.scrollWidth <= trail.clientWidth) {
+      return;
+    }
+
+    const current = trail.querySelector('.breadcrumb-current');
+    programmaticScroll = true;
+    if (!current) {
+      trail.scrollLeft = trail.scrollWidth - trail.clientWidth;
+    } else {
+      const trailRect = trail.getBoundingClientRect();
+      const currentRect = current.getBoundingClientRect();
+      if (currentRect.width <= trail.clientWidth) {
+        trail.scrollLeft = trail.scrollWidth - trail.clientWidth;
+      } else {
+        trail.scrollLeft = Math.max(0, trail.scrollLeft + (currentRect.left - trailRect.left) - 8);
+      }
+    }
+    requestAnimationFrame(() => {
+      programmaticScroll = false;
+    });
+  };
+
+  trail.addEventListener('scroll', () => {
+    if (!programmaticScroll) {
+      userScrolled = true;
+    }
+  }, { passive: true });
+
+  // Prevent native anchor ghost-drag from hijacking horizontal drag scrolling
+  trail.addEventListener('dragstart', (e) => {
+    e.preventDefault();
+  });
+
+  // Pointer/mouse drag-to-scroll (leave native touch scrolling untouched)
+  let isPointerDown = false;
+  let didDrag = false;
+  let startX = 0;
+  let startScrollLeft = 0;
+
+  trail.addEventListener('pointerdown', (e) => {
+    if (e.pointerType === 'touch' || e.button !== 0 || trail.scrollWidth <= trail.clientWidth) {
+      return;
+    }
+    isPointerDown = true;
+    didDrag = false;
+    startX = e.clientX;
+    startScrollLeft = trail.scrollLeft;
+  });
+
+  window.addEventListener('pointermove', (e) => {
+    if (!isPointerDown) {
+      return;
+    }
+    const dx = e.clientX - startX;
+    if (!didDrag && Math.abs(dx) > 4) {
+      didDrag = true;
+      trail.classList.add('is-dragging');
+    }
+    if (didDrag) {
+      trail.scrollLeft = startScrollLeft - dx;
+    }
+  });
+
+  const endPointerDrag = () => {
+    if (!isPointerDown) {
+      return;
+    }
+    isPointerDown = false;
+    trail.classList.remove('is-dragging');
+    if (didDrag) {
+      setTimeout(() => {
+        didDrag = false;
+      }, 0);
+    }
+  };
+
+  window.addEventListener('pointerup', endPointerDrag);
+  window.addEventListener('pointercancel', endPointerDrag);
+
+  trail.addEventListener('click', (e) => {
+    if (didDrag) {
+      e.preventDefault();
+      e.stopPropagation();
+      didDrag = false;
+    }
+  }, true);
+
+  scrollToCurrent();
+  window.addEventListener('load', scrollToCurrent, { once: true });
+  window.addEventListener('resize', updateScrollableState, { passive: true });
+}
 
 /* ==========================================================================
    CSRF Helper

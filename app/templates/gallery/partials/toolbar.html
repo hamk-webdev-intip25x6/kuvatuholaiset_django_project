@@ -1,23 +1,23 @@
 <!-- Primary Toolbar (Breadcrumb, Search, Sort) -->
 <div class="toolbar-primary">
   <!-- Breadcrumb -->
-  <div class="breadcrumb-trail">
-    <span class="breadcrumb-root">LIBRARY</span>
+  <nav class="breadcrumb-trail" aria-label="Breadcrumb">
+    <a href="{% url 'gallery:index' %}" class="breadcrumb-root" draggable="false">LIBRARY</a>
     {% if all_media_mode %}
-      <span class="breadcrumb-separator">&gt;</span>
+      <span class="breadcrumb-separator" aria-hidden="true">&gt;</span>
       <span class="breadcrumb-current">ALL MEDIA</span>
     {% elif active_folder %}
       {% for ancestor in active_folder_ancestors %}
-        <span class="breadcrumb-separator">&gt;</span>
-        <a href="{% url 'gallery:index' %}?folder={{ ancestor.id }}" class="breadcrumb-ancestor">{{ ancestor.name|upper }}</a>
+        <span class="breadcrumb-separator" aria-hidden="true">&gt;</span>
+        <a href="{% url 'gallery:index' %}?folder={{ ancestor.id }}" class="breadcrumb-ancestor" draggable="false">{{ ancestor.name|upper }}</a>
       {% endfor %}
-      <span class="breadcrumb-separator">&gt;</span>
+      <span class="breadcrumb-separator" aria-hidden="true">&gt;</span>
       <span class="breadcrumb-current">{{ active_folder.name|upper }}</span>
     {% else %}
-      <span class="breadcrumb-separator">&gt;</span>
+      <span class="breadcrumb-separator" aria-hidden="true">&gt;</span>
       <span class="breadcrumb-current">CHOOSE A FOLDER</span>
     {% endif %}
-  </div>
+  </nav>
 
   <!-- Right Controls -->
   <div class="toolbar-controls">

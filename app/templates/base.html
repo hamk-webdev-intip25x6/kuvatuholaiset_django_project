@@ -8,8 +8,8 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=5.0">
   <title>{% block title %}Sane Gallery{% endblock %}</title>
-  <link rel="stylesheet" href="{% static 'css/tokens.css' %}">
-  <link rel="stylesheet" href="{% static 'css/gallery.css' %}">
+  <link rel="stylesheet" href="{% static 'css/tokens.css' %}?v=20261127b">
+  <link rel="stylesheet" href="{% static 'css/gallery.css' %}?v=20261127b">
   <script>
     // Inline theme initializer to prevent flash of unstyled theme
     (function() {
@@ -56,7 +56,7 @@
 
   {% block content %}{% endblock %}
 
-  <script src="{% static 'js/gallery.js' %}"></script>
+  <script src="{% static 'js/gallery.js' %}?v=20261127b"></script>
   <script src="{% static 'js/viewer.js' %}"></script>
   {% block extra_js %}{% endblock %}
 </body>
