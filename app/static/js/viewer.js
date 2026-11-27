@@ -23,6 +23,8 @@ class LightboxViewer {
     this.rotateCcwBtn = document.getElementById('lightbox-rotate-ccw-btn');
     this.rotateCwBtn = document.getElementById('lightbox-rotate-cw-btn');
     this.resetBtn = document.getElementById('lightbox-reset-btn');
+    this.fullResBtn = document.getElementById('lightbox-fullres-btn');
+    this.statusMsg = document.getElementById('lightbox-status-msg');
 
     // Sub-bar elements
     this.filenameLabel = document.getElementById('lightbox-filename-label');
@@ -53,6 +55,9 @@ class LightboxViewer {
     this.isPanning = false;
     this.startX = 0;
     this.startY = 0;
+    this.fullResState = 'idle';
+    this.activeObjectUrl = null;
+    this.detailPromise = null;
 
     this.init();
   }
@@ -91,6 +96,10 @@ class LightboxViewer {
 
     if (this.resetBtn) {
       this.resetBtn.addEventListener('click', () => this.resetTransform());
+    }
+
+    if (this.fullResBtn) {
+      this.fullResBtn.addEventListener('click', () => this.loadFullResolution());
     }
 
     // Panning events
@@ -135,6 +144,16 @@ class LightboxViewer {
     if (this.deleteBtn) {
       this.deleteBtn.addEventListener('click', () => this.deleteCurrentPhoto());
     }
+
+    if (this.mainImg) {
+      this.mainImg.addEventListener('load', () => this.updateStageTransform());
+    }
+
+    window.addEventListener('resize', () => {
+      if (this.modal.classList.contains('active') && this.zoomLevel > 1.0) {
+        this.updateStageTransform();
+      }
+    }, { passive: true });
   }
 
   refreshPhotoList() {
@@ -168,6 +187,7 @@ class LightboxViewer {
   close() {
     this.modal.classList.remove('active');
     this.toggleDrawer(false);
+    this.revokeObjectUrl();
     document.body.style.overflow = '';
   }
 
@@ -187,26 +207,178 @@ class LightboxViewer {
     this.loadImage(this.currentPhoto);
   }
 
+  revokeObjectUrl() {
+    if (this.activeObjectUrl) {
+      URL.revokeObjectURL(this.activeObjectUrl);
+      this.activeObjectUrl = null;
+    }
+  }
+
+  clearStatusMessage() {
+    if (!this.statusMsg) return;
+    this.statusMsg.textContent = '';
+    this.statusMsg.hidden = true;
+  }
+
+  showStatusError(message) {
+    if (!this.statusMsg) return;
+    this.statusMsg.textContent = message;
+    this.statusMsg.hidden = false;
+  }
+
+  setFullResButtonState(state) {
+    this.fullResState = state;
+    if (!this.fullResBtn) return;
+
+    this.fullResBtn.classList.remove('is-loading', 'is-active');
+    if (state === 'loading') {
+      this.fullResBtn.disabled = true;
+      this.fullResBtn.setAttribute('aria-busy', 'true');
+      this.fullResBtn.setAttribute('aria-pressed', 'false');
+      this.fullResBtn.classList.add('is-loading');
+      this.fullResBtn.textContent = 'LOADING FULL-RES...';
+    } else if (state === 'loaded') {
+      this.fullResBtn.disabled = true;
+      this.fullResBtn.setAttribute('aria-busy', 'false');
+      this.fullResBtn.setAttribute('aria-pressed', 'true');
+      this.fullResBtn.classList.add('is-active');
+      this.fullResBtn.textContent = 'FULL-RES ACTIVE';
+    } else {
+      this.fullResBtn.disabled = false;
+      this.fullResBtn.setAttribute('aria-busy', 'false');
+      this.fullResBtn.setAttribute('aria-pressed', 'false');
+      this.fullResBtn.textContent = 'LOAD FULL-RESOLUTION';
+    }
+  }
+
   loadImage(photo) {
     if (!photo) return;
+    const requestedPhotoId = photo.id;
     if (this.filenameLabel) this.filenameLabel.textContent = photo.filename;
 
     if (this.downloadBtn) {
       this.downloadBtn.href = `/gallery/photo/${photo.id}/download/`;
     }
 
+    this.revokeObjectUrl();
+    this.clearStatusMessage();
+    this.setFullResButtonState('idle');
+
     this.mainImg.src = photo.previewUrl;
     this.mainImg.alt = photo.filename;
 
     this.updateFavouriteUI(photo.isFavourite);
 
-    // Fetch full metadata for info drawer
-    fetch(`/gallery/photo/${photo.id}/data/`)
-      .then(res => res.json())
-      .then(data => {
-        this.populateDrawer(data);
+    // Fetch metadata JSON for info drawer (never fetches original image file automatically)
+    this.detailPromise = fetch(`/gallery/photo/${photo.id}/data/`)
+      .then(res => {
+        if (!res.ok) {
+          throw new Error(`HTTP ${res.status}`);
+        }
+        return res.json();
       })
-      .catch(err => console.error('Error fetching photo data:', err));
+      .then(data => {
+        if (!this.currentPhoto || this.currentPhoto.id !== requestedPhotoId) {
+          return null;
+        }
+        this.currentPhoto.originalUrl = data.original_url;
+        this.currentPhoto.fileFormat = data.file_format;
+        this.populateDrawer(data);
+
+        if (data.original_url && data.original_url === photo.previewUrl) {
+          this.setFullResButtonState('loaded');
+        }
+        return data;
+      })
+      .catch(err => {
+        console.error('Error fetching photo data:', err);
+        return null;
+      });
+  }
+
+  async loadFullResolution() {
+    if (!this.currentPhoto || this.fullResState === 'loading' || this.fullResState === 'loaded') {
+      return;
+    }
+
+    const requestedPhotoId = this.currentPhoto.id;
+    this.clearStatusMessage();
+    this.setFullResButtonState('loading');
+
+    try {
+      let originalUrl = this.currentPhoto.originalUrl;
+      let fileFormat = this.currentPhoto.fileFormat;
+
+      if (!originalUrl && this.detailPromise) {
+        const detailData = await this.detailPromise;
+        if (!this.currentPhoto || this.currentPhoto.id !== requestedPhotoId) {
+          return;
+        }
+        if (detailData) {
+          originalUrl = detailData.original_url;
+          fileFormat = detailData.file_format;
+        }
+      }
+
+      if (fileFormat === 'RAW') {
+        this.setFullResButtonState('error');
+        this.showStatusError('RAW originals cannot be rendered directly in the browser. Use Download to open the original file.');
+        return;
+      }
+
+      if (!originalUrl) {
+        this.setFullResButtonState('error');
+        this.showStatusError('Original image URL is unavailable for this photo.');
+        return;
+      }
+
+      if (originalUrl === this.currentPhoto.previewUrl) {
+        this.setFullResButtonState('loaded');
+        return;
+      }
+
+      const response = await fetch(originalUrl, { credentials: 'same-origin' });
+      if (!response.ok) {
+        throw new Error(`Unable to load full-resolution image (HTTP ${response.status}).`);
+      }
+
+      const blob = await response.blob();
+      if (!this.currentPhoto || this.currentPhoto.id !== requestedPhotoId || !this.modal.classList.contains('active')) {
+        return;
+      }
+
+      const objectUrl = URL.createObjectURL(blob);
+      await new Promise((resolve, reject) => {
+        const decoder = new Image();
+        decoder.onload = () => resolve();
+        decoder.onerror = () => reject(new Error('The original image could not be decoded by the browser.'));
+        decoder.src = objectUrl;
+      }).catch(err => {
+        URL.revokeObjectURL(objectUrl);
+        throw err;
+      });
+
+      if (!this.currentPhoto || this.currentPhoto.id !== requestedPhotoId || !this.modal.classList.contains('active')) {
+        URL.revokeObjectURL(objectUrl);
+        return;
+      }
+
+      this.revokeObjectUrl();
+      this.activeObjectUrl = objectUrl;
+      this.mainImg.src = objectUrl;
+
+      if (this.loupeLevel > 1.0 && this.loupeLens && this.loupeLens.style.display === 'block') {
+        this.loupeLens.style.backgroundImage = `url('${objectUrl}')`;
+      }
+
+      this.setFullResButtonState('loaded');
+    } catch (err) {
+      if (!this.currentPhoto || this.currentPhoto.id !== requestedPhotoId) {
+        return;
+      }
+      this.setFullResButtonState('error');
+      this.showStatusError(err && err.message ? err.message : 'Failed to load full-resolution image.');
+    }
   }
 
   updateFavouriteUI(isFav) {
@@ -299,8 +471,36 @@ class LightboxViewer {
   }
 
   updateStageTransform() {
-    if (!this.stage) return;
-    this.stage.style.transform = `translate(${this.panX}px, ${this.panY}px) scale(${this.zoomLevel}) rotate(${this.rotation}deg)`;
+    if (!this.stage || !this.mainImg) return;
+
+    if (this.zoomLevel <= 1.0) {
+      this.mainImg.style.width = '';
+      this.mainImg.style.height = '';
+      this.mainImg.style.maxWidth = '';
+      this.mainImg.style.maxHeight = '';
+      this.stage.style.transform = `translate(${this.panX}px, ${this.panY}px) rotate(${this.rotation}deg)`;
+      return;
+    }
+
+    const natW = this.mainImg.naturalWidth;
+    const natH = this.mainImg.naturalHeight;
+    if (natW > 0 && natH > 0) {
+      const viewportW = (this.viewport && this.viewport.clientWidth) ? this.viewport.clientWidth : window.innerWidth;
+      const viewportH = (this.viewport && this.viewport.clientHeight) ? this.viewport.clientHeight : window.innerHeight;
+      const maxW = Math.min(window.innerWidth * 0.9, viewportW);
+      const maxH = Math.min(window.innerHeight * 0.78, viewportH);
+      const fitScale = Math.min(maxW / natW, maxH / natH, 1);
+      const baseW = natW * fitScale;
+      const baseH = natH * fitScale;
+
+      this.mainImg.style.maxWidth = 'none';
+      this.mainImg.style.maxHeight = 'none';
+      this.mainImg.style.width = `${baseW * this.zoomLevel}px`;
+      this.mainImg.style.height = `${baseH * this.zoomLevel}px`;
+      this.stage.style.transform = `translate(${this.panX}px, ${this.panY}px) rotate(${this.rotation}deg)`;
+    } else {
+      this.stage.style.transform = `translate(${this.panX}px, ${this.panY}px) scale(${this.zoomLevel}) rotate(${this.rotation}deg)`;
+    }
   }
 
   initPanning() {

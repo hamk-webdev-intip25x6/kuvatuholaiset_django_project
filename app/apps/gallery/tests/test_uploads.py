@@ -344,3 +344,53 @@ class UploadValidationAndAuthTests(TestCase):
         self.assertEqual(resp_ajax.status_code, 302)
         self.assertIn(self.login_url, resp_ajax.url)
         self.assertEqual(Photo.objects.count(), 0)
+
+
+class LightboxImageSourceTests(TestCase):
+    def setUp(self):
+        self.user = User.objects.create_user(username='vieweruser', password='Password123!')
+        self.client = Client()
+        self.assertTrue(self.client.login(username='vieweruser', password='Password123!'))
+        self.folder = Folder.objects.create(owner=self.user, name='ViewerFolder')
+
+    def test_grid_uses_thumbnails_while_detail_json_exposes_preview_and_original(self):
+        with tempfile.TemporaryDirectory() as tmp_media:
+            with override_settings(MEDIA_ROOT=tmp_media):
+                img = Image.new('RGB', (2400, 1600), color='navy')
+                buf = io.BytesIO()
+                img.save(buf, format='JPEG', quality=95)
+                buf.seek(0)
+                upload = SimpleUploadedFile('highres.jpg', buf.read(), content_type='image/jpeg')
+
+                resp = self.client.post(reverse('gallery:photo_upload'), {
+                    'files': [upload],
+                    'folder': self.folder.id,
+                })
+                self.assertEqual(resp.status_code, 302)
+                photo = Photo.objects.get(owner=self.user, original_filename='highres.jpg')
+
+                grid_resp = self.client.get(f"{reverse('gallery:index')}?folder={self.folder.id}")
+                self.assertEqual(grid_resp.status_code, 200)
+                html = grid_resp.content.decode('utf-8')
+                self.assertIn(f'src="{photo.thumbnail.url}"', html)
+                self.assertIn(f'data-preview-url="{photo.preview_image.url}"', html)
+                self.assertNotIn(f'src="{photo.original_file.url}"', html)
+                self.assertIn('id="lightbox-fullres-btn"', html)
+                self.assertIn('id="lightbox-status-msg"', html)
+
+                detail_resp = self.client.get(reverse('gallery:photo_detail_json', kwargs={'pk': photo.id}))
+                self.assertEqual(detail_resp.status_code, 200)
+                payload = detail_resp.json()
+                self.assertEqual(payload['file_format'], 'JPEG')
+                self.assertEqual(payload['preview_url'], photo.preview_image.url)
+                self.assertEqual(payload['original_url'], photo.original_file.url)
+
+                # Protected original URL serves to owner and rejects unauthorized users with 404
+                orig_owner_resp = self.client.get(payload['original_url'])
+                self.assertEqual(orig_owner_resp.status_code, 200)
+                orig_owner_resp.close()
+
+                other_user = User.objects.create_user(username='otherviewer', password='Password123!')
+                other_client = Client()
+                self.assertTrue(other_client.login(username='otherviewer', password='Password123!'))
+                self.assertEqual(other_client.get(payload['original_url']).status_code, 404)
