@@ -372,3 +372,21 @@ This log provides a human-readable, chronological record of all changes, directi
 ### 3. Rationale & Architecture Decisions (Why It Was Done)
 - **Dynamic Request-Time CSRF Resolution:** Reading `getCookie('csrftoken')` (with DOM fallback) per request rather than caching a module-level constant avoids stale-token `403` failures after login/session rotation and cleanly supports both `CSRF_COOKIE_HTTPONLY = False` and DOM-token fallback.
 - **Explicit Safe-Method Decorators on Download/Media Views:** Complements `CsrfViewMiddleware` by ensuring read-only file-serving endpoints reject non-GET/HEAD requests with `405`.
+
+
+---
+
+## [2026-11-27] - Update README ER Diagram to Match Current Database Schema
+
+### 1. User Directive & Intent Reflection
+- **What the user asked:**
+  - Verify whether the ER diagram in `README.md` was still relevant and accurate against the current codebase, and update it to match the current schema.
+
+### 2. Actions Taken (What Was Done)
+1. **Updated Mermaid ERD (`README.md`):**
+   - Added `UserPreference` (`id`, `user_id`, `theme`, `updated_at`) and `UserProfile` (`id`, `user_id`, `profile_picture`, `updated_at`) with `OneToOne` (`||--o|`) relationships to `User`.
+   - Added `parent_id` (nullable FK) to `Folder` and the self-referential hierarchy relationship (`Folder |o--o{ Folder : "parent of"`).
+   - Updated `Folder |o--o{ Photo` cardinality to reflect `Photo.folder` being nullable, aligned PK/FK types to `bigint` (`BigAutoField`), and marked nullable fields (`profile_picture`, `parent_id`, `folder_id`, `preview_image`, `thumbnail`, `metadata_date`).
+
+### 3. Rationale & Architecture Decisions (Why It Was Done)
+- **Documentation Accuracy:** Keeps the architectural documentation in `README.md` synchronized with `app/apps/accounts/models.py` (`UserPreference`, `UserProfile`) and `app/apps/gallery/models.py` (hierarchical `Folder.parent` and optional `Photo.folder`) without altering any application models or migrations.

@@ -10,41 +10,59 @@ A high-performance, responsive Django web photo gallery application modeled afte
 
 ```mermaid
 erDiagram
+    User ||--o| UserPreference : "has"
+    User ||--o| UserProfile : "has"
     User ||--o{ Folder : "owns"
     User ||--o{ Photo : "owns"
     User ||--o{ Tag : "owns"
-    Folder ||--o{ Photo : "contains"
+    Folder |o--o{ Folder : "parent of"
+    Folder |o--o{ Photo : "contains"
     Photo }o--o{ Tag : "tagged with"
 
     User {
-        int id PK
+        bigint id PK
         string username
         string email
         string password
     }
 
+    UserPreference {
+        bigint id PK
+        bigint user_id FK "unique"
+        string theme
+        datetime updated_at
+    }
+
+    UserProfile {
+        bigint id PK
+        bigint user_id FK "unique"
+        file profile_picture "nullable"
+        datetime updated_at
+    }
+
     Folder {
-        int id PK
-        int owner_id FK
+        bigint id PK
+        bigint owner_id FK
+        bigint parent_id FK "nullable"
         string name
         datetime created_at
         datetime updated_at
     }
 
     Tag {
-        int id PK
-        int owner_id FK
+        bigint id PK
+        bigint owner_id FK
         string name
         datetime created_at
     }
 
     Photo {
-        int id PK
-        int owner_id FK
-        int folder_id FK
+        bigint id PK
+        bigint owner_id FK
+        bigint folder_id FK "nullable"
         file original_file
-        file preview_image
-        file thumbnail
+        file preview_image "nullable"
+        file thumbnail "nullable"
         string original_filename
         string file_format
         bigint file_size
@@ -55,7 +73,7 @@ erDiagram
         datetime date_added
         datetime date_modified
         datetime date_created
-        datetime metadata_date
+        datetime metadata_date "nullable"
     }
 ```
 
