@@ -31,6 +31,72 @@
   </div>
 </div>
 
+<!-- Rename Folder Modal -->
+<div class="modal-backdrop" id="rename-folder-modal" role="dialog" aria-modal="true" aria-labelledby="rename-folder-title">
+  <div class="modal-card">
+    <div class="modal-header">
+      <h3 class="modal-title" id="rename-folder-title">RENAME FOLDER</h3>
+      <button type="button" class="modal-close-btn" id="rename-folder-close" aria-label="Close">&times;</button>
+    </div>
+    <form method="post" action="" id="rename-folder-form" novalidate>
+      {% csrf_token %}
+      <div class="modal-body">
+        <div id="rename-folder-error" class="form-error-banner" role="alert" hidden></div>
+        <div class="form-group">
+          <label for="rename-folder-name-input" class="form-label">FOLDER NAME</label>
+          <input type="text"
+                 name="name"
+                 id="rename-folder-name-input"
+                 class="form-input"
+                 maxlength="255"
+                 required
+                 autocomplete="off">
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn-secondary" id="rename-folder-cancel">CANCEL</button>
+        <button type="submit" class="btn-solid-amber" id="rename-folder-submit-btn">RENAME</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<!-- Add Child Folder Modal -->
+<div class="modal-backdrop" id="add-child-folder-modal" role="dialog" aria-modal="true" aria-labelledby="add-child-folder-title">
+  <div class="modal-card">
+    <div class="modal-header">
+      <h3 class="modal-title" id="add-child-folder-title">ADD CHILD FOLDER</h3>
+      <button type="button" class="modal-close-btn" id="add-child-folder-close" aria-label="Close">&times;</button>
+    </div>
+    <form method="post" action="{% url 'gallery:folder_create' %}" id="add-child-folder-form" novalidate>
+      {% csrf_token %}
+      <input type="hidden" name="parent" id="child-folder-parent-input" value="">
+      <div class="modal-body">
+        <div id="add-child-folder-error" class="form-error-banner" role="alert" hidden></div>
+        <div class="add-child-parent-badge">
+          <span class="add-child-parent-label">PARENT FOLDER:</span>
+          <strong class="add-child-parent-value" id="add-child-folder-parent-name">-</strong>
+        </div>
+        <div class="form-group">
+          <label for="child-folder-name-input" class="form-label">CHILD FOLDER NAME</label>
+          <input type="text"
+                 name="name"
+                 id="child-folder-name-input"
+                 class="form-input"
+                 maxlength="255"
+                 placeholder="e.g. Raw, Edits, Favorites"
+                 required
+                 autocomplete="off">
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn-secondary" id="add-child-folder-cancel">CANCEL</button>
+        <button type="submit" class="btn-solid-amber" id="add-child-folder-submit-btn">CREATE FOLDER</button>
+      </div>
+    </form>
+  </div>
+</div>
+
 <!-- Upload Modal -->
 <div class="modal-backdrop" id="upload-modal" role="dialog" aria-modal="true" aria-labelledby="upload-modal-title">
   <div class="modal-card" style="max-width: 540px;">

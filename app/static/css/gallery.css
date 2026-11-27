@@ -356,7 +356,8 @@ body.scrollable-page {
 .icon-btn:focus-visible,
 .sidebar-link:focus-visible,
 .folder-item-left:focus-visible,
-.delete-folder-btn:focus-visible {
+.folder-actions-btn:focus-visible,
+.folder-action-menu-item:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 2px;
 }
@@ -391,6 +392,28 @@ body.scrollable-page {
   padding-left: 12px;
   margin-left: 14px;
   border-left: 1px solid var(--border-color);
+}
+
+/* Cap sidebar indentation at level 3 (depth 2) and add silent CSS indicator for level 4+ */
+.folder-tree-children .folder-tree-children .folder-tree-children {
+  padding-left: 0;
+  margin-left: 0;
+  border-left: none;
+}
+
+.folder-tree-children .folder-tree-children .folder-tree-children > .folder-tree-node > .folder-item > .folder-item-left::before {
+  content: "";
+  width: 5px;
+  height: 5px;
+  border-top: 1.6px solid var(--text-muted);
+  border-right: 1.6px solid var(--text-muted);
+  transform: rotate(45deg);
+  flex-shrink: 0;
+  margin-right: 2px;
+}
+
+.folder-tree-children .folder-tree-children .folder-tree-children > .folder-tree-node > .folder-item.active > .folder-item-left::before {
+  border-color: var(--accent);
 }
 
 .folder-tree-children[hidden] {
@@ -508,26 +531,125 @@ body.scrollable-page {
   color: var(--text-secondary);
 }
 
-.delete-folder-btn {
+.folder-item.menu-open {
+  z-index: 30;
+}
+
+.folder-actions-menu-wrap {
+  position: relative;
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+}
+
+.folder-actions-btn {
   background: transparent;
-  border: none;
+  border: 1px solid transparent;
   color: var(--text-muted);
   cursor: pointer;
-  padding: 4px;
-  opacity: 0.4;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border-radius: 3px;
+  opacity: 0.78;
   transition: all var(--transition-fast);
-  display: flex;
+  display: inline-flex;
   align-items: center;
   justify-content: center;
+  flex-shrink: 0;
 }
 
-.folder-item:hover .delete-folder-btn {
-  opacity: 0.9;
-}
-
-.delete-folder-btn:hover {
+.folder-item:hover .folder-actions-btn,
+.folder-actions-btn:hover,
+.folder-actions-btn[aria-expanded="true"] {
   opacity: 1;
+  color: var(--text-primary);
+  background-color: var(--bg-card-hover);
+}
+
+.folder-actions-btn[aria-expanded="true"] {
+  border-color: var(--border-light);
+}
+
+.folder-actions-dropdown {
+  position: absolute;
+  top: calc(100% + 4px);
+  right: 0;
+  min-width: 136px;
+  background-color: var(--bg-card);
+  border: 1px solid var(--border-color);
+  border-radius: 4px;
+  box-shadow: var(--shadow-lg);
+  padding: 4px;
+  z-index: 40;
+  display: flex;
+  flex-direction: column;
+}
+
+.folder-actions-dropdown.open-up {
+  top: auto;
+  bottom: calc(100% + 4px);
+}
+
+.folder-actions-dropdown[hidden] {
+  display: none;
+}
+
+.folder-action-menu-item {
+  width: 100%;
+  background: transparent;
+  border: none;
+  color: var(--text-secondary);
+  cursor: pointer;
+  padding: 8px 10px;
+  border-radius: 3px;
+  font-size: 12px;
+  font-weight: 600;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  text-align: left;
+  transition: background-color var(--transition-fast), color var(--transition-fast);
+}
+
+.folder-action-menu-item:hover {
+  background-color: var(--bg-card-hover);
+  color: var(--text-primary);
+}
+
+.folder-action-add-child:hover {
+  color: var(--accent);
+}
+
+.folder-action-delete:hover {
   color: var(--danger);
+  background-color: rgba(239, 68, 68, 0.12);
+}
+
+.add-child-parent-badge {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px;
+  border-radius: 4px;
+  background-color: var(--bg-surface);
+  border: 1px solid var(--border-color);
+  font-size: 11px;
+  min-width: 0;
+}
+
+.add-child-parent-label {
+  font-weight: 700;
+  letter-spacing: 0.8px;
+  color: var(--text-muted);
+  flex-shrink: 0;
+}
+
+.add-child-parent-value {
+  color: var(--accent);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .sidebar-footer {
@@ -2430,10 +2552,14 @@ body.scrollable-page {
     min-height: 36px;
   }
 
-  .delete-folder-btn {
+  .folder-actions-btn {
     min-width: 36px;
     min-height: 36px;
-    opacity: 0.8;
+    opacity: 0.9;
+  }
+
+  .folder-action-menu-item {
+    min-height: 36px;
   }
 
   .folder-item-left {

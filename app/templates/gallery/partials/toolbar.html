@@ -9,10 +9,13 @@
     {% elif active_folder %}
       {% for ancestor in active_folder_ancestors %}
         <span class="breadcrumb-separator" aria-hidden="true">&gt;</span>
-        <a href="{% url 'gallery:index' %}?folder={{ ancestor.id }}" class="breadcrumb-ancestor" draggable="false">{{ ancestor.name|upper }}</a>
+        <a href="{% url 'gallery:index' %}?folder={{ ancestor.id }}"
+           class="breadcrumb-ancestor"
+           data-folder-id="{{ ancestor.id }}"
+           draggable="false">{{ ancestor.name|upper }}</a>
       {% endfor %}
       <span class="breadcrumb-separator" aria-hidden="true">&gt;</span>
-      <span class="breadcrumb-current">{{ active_folder.name|upper }}</span>
+      <span class="breadcrumb-current" data-folder-id="{{ active_folder.id }}">{{ active_folder.name|upper }}</span>
     {% else %}
       <span class="breadcrumb-separator" aria-hidden="true">&gt;</span>
       <span class="breadcrumb-current">CHOOSE A FOLDER</span>

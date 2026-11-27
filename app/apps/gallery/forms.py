@@ -1,5 +1,6 @@
 from django import forms
-from .models import Folder, Photo, Tag
+from django.core.exceptions import ValidationError as DjangoValidationError
+from .models import Folder, Photo, Tag, validate_folder_name
 
 
 class MultipleFileInput(forms.ClearableFileInput):
@@ -70,10 +71,11 @@ class FolderForm(forms.ModelForm):
             self.fields['parent'].queryset = Folder.objects.none()
 
     def clean_name(self):
-        name = (self.cleaned_data.get('name') or '').strip()
-        if not name:
-            raise forms.ValidationError('Folder name cannot be empty.')
-        return name
+        try:
+            return validate_folder_name(self.cleaned_data.get('name'))
+        except DjangoValidationError as exc:
+            msg = exc.message_dict['name'][0] if hasattr(exc, 'message_dict') and 'name' in exc.message_dict else exc.messages[0]
+            raise forms.ValidationError(msg)
 
     def clean_parent(self):
         parent = self.cleaned_data.get('parent')

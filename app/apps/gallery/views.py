@@ -55,7 +55,7 @@ def _folder_form_error_message(form):
         return form.errors['parent'][0]
     if 'name' in form.errors:
         raw_err = form.errors['name'][0]
-        if 'already exists' in raw_err:
+        if 'already exists' in raw_err or 'filesystem path' in raw_err:
             return raw_err
         return 'Please provide a valid folder name.'
     for field_errors in form.errors.values():
@@ -212,8 +212,9 @@ def folder_create(request):
 def folder_update(request, pk):
     folder = get_object_or_404(Folder, id=pk, owner=request.user)
     raw_data = _extract_request_data(request)
+    raw_name = raw_data.get('name', folder.name)
     payload = {
-        'name': raw_data.get('name', folder.name),
+        'name': '' if raw_name is None else raw_name,
         'parent': raw_data['parent'] if 'parent' in raw_data else (folder.parent_id or ''),
     }
     form = FolderForm(payload, instance=folder, user=request.user)

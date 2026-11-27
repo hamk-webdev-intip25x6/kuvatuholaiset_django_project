@@ -14,6 +14,22 @@ from gallery.services.storage_service import (
 )
 
 
+def validate_folder_name(raw_name):
+    """Trim and validate a folder name, rejecting empty values and filesystem paths."""
+    name = (raw_name or '').strip()
+    if not name:
+        raise ValidationError({'name': 'Folder name cannot be empty.'})
+    if (
+        '/' in name
+        or '\\' in name
+        or '\x00' in name
+        or name in ('.', '..')
+        or (len(name) >= 2 and name[1] == ':' and name[0].isalpha())
+    ):
+        raise ValidationError({'name': 'Folder name cannot be a filesystem path or contain path separators.'})
+    return name
+
+
 class Folder(models.Model):
     MAX_DEPTH = 10
 
@@ -143,9 +159,7 @@ class Folder(models.Model):
 
     def clean(self):
         super().clean()
-        self.name = (self.name or '').strip()
-        if not self.name:
-            raise ValidationError({'name': 'Folder name cannot be empty.'})
+        self.name = validate_folder_name(self.name)
 
         self.validate_hierarchy()
 

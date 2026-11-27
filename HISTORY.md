@@ -390,3 +390,441 @@ This log provides a human-readable, chronological record of all changes, directi
 
 ### 3. Rationale & Architecture Decisions (Why It Was Done)
 - **Documentation Accuracy:** Keeps the architectural documentation in `README.md` synchronized with `app/apps/accounts/models.py` (`UserPreference`, `UserProfile`) and `app/apps/gallery/models.py` (hierarchical `Folder.parent` and optional `Photo.folder`) without altering any application models or migrations.
+
+
+---
+
+## [2026-11-27] - Make Root "Library" Breadcrumb Clickable
+
+### 1. User Directive & Intent Reflection
+- **What the user asked:**
+  - Make the root breadcrumb (`LIBRARY`) clickable so clicking or activating it with the keyboard navigates to the root of the authenticated user's media library via the existing folder navigation mechanism, preserving ownership isolation and existing nested breadcrumb links.
+
+### 2. Actions Taken (What Was Done)
+1. **Updated Breadcrumb Markup (`app/templates/gallery/partials/toolbar.html`):**
+   - Changed the breadcrumb container to `<nav class="breadcrumb-trail" aria-label="Breadcrumb">`, added `aria-hidden="true"` to separators, and replaced `<span class="breadcrumb-root">LIBRARY</span>` with `<a href="{% url 'gallery:index' %}" class="breadcrumb-root">LIBRARY</a>`.
+2. **Unified Clickable Breadcrumb & Focus Styles (`app/static/css/gallery.css`):**
+   - Unified `.breadcrumb-root` and `.breadcrumb-ancestor` styling with pointer cursor, hover accent/underline indicator, and `:focus-visible` outline for keyboard navigation.
+3. **Added Regression Test (`app/apps/gallery/tests/test_folder_hierarchy.py`):**
+   - Added `test_library_root_breadcrumb_navigation_and_isolation` verifying the clickable `LIBRARY` link from nested folders and `ALL MEDIA`, preservation of ancestor breadcrumb links, and strict per-user folder isolation at the media root.
+
+### 3. Rationale & Architecture Decisions (Why It Was Done)
+- **Reuse Existing Server-Derived Navigation:** Linking directly to `{% url 'gallery:index' %}` reuses `@login_required index_view`, which derives all folder and media queries exclusively from `request.user` without accepting any client-supplied user ID or root path.
+- **Native Anchor Accessibility:** Using a standard `<a href>` element provides native keyboard activation (`Enter`), assistive technology link semantics, and consistent styling alongside `.breadcrumb-ancestor` links without extra JavaScript or third-party dependencies.
+
+
+---
+
+## [2026-11-27] - Mobile-Friendly Single-Line Scrollable Breadcrumb Layout
+
+### 1. User Directive & Intent Reflection
+- **What the user asked:**
+  - Improve the breadcrumb layout on narrow mobile screens (`320px`, `375px`, `430px`) so it stays on a single horizontally scrollable line without wrapping individual items or causing page-level horizontal overflow, preserves click/keyboard navigation, and initially scrolls to show the current folder.
+
+### 2. Actions Taken (What Was Done)
+1. **CSS Layout & Overflow Containment (`app/static/css/gallery.css`):**
+   - Added `min-width: 0` on `.app-body`, `.main-content`, `.toolbar-primary`, and `.breadcrumb-trail` plus `width: 100%; max-width: 100vw` on `.app-container` so long folder paths cannot widen the page.
+   - Configured `.breadcrumb-trail` with `flex-wrap: nowrap`, `overflow-x: auto`, `overflow-y: hidden`, `-webkit-overflow-scrolling: touch`, `overscroll-behavior-x: contain`, `scroll-padding-inline: 12px`, and `scrollbar-width: thin`.
+   - Set `flex-shrink: 0; white-space: nowrap` on `.breadcrumb-root`, `.breadcrumb-ancestor`, `.breadcrumb-separator`, and `.breadcrumb-current` so individual segments never wrap or compress.
+   - Inside `@media (max-width: 768px)`, wrapped `.toolbar-primary` so `.breadcrumb-trail` spans the full row width (`flex: 1 1 100%; width: 100%`) above `.toolbar-controls`, with `min-height: 32px` tap-friendly inline-flex links.
+2. **Initial Scroll to Current Folder (`app/static/js/gallery.js`):**
+   - Added `initBreadcrumbScroll()` on `DOMContentLoaded` to scroll `.breadcrumb-trail` to reveal `.breadcrumb-current` when the trail overflows horizontally (handling both normal deep paths and single very long folder names).
+3. **Added Test (`app/apps/gallery/tests/test_folder_hierarchy.py`):**
+   - Added `test_long_nested_breadcrumb_renders_single_line_scrollable_container` verifying deep long-name breadcrumb rendering and links.
+
+### 3. Rationale & Architecture Decisions (Why It Was Done)
+- **Flex `min-width: 0` + Dedicated Mobile Row:** Without `min-width: 0` and wrapping `.toolbar-primary` on mobile, the search/sort controls squeeze `.breadcrumb-trail` down to ~100px at `320px` width or allow long segments to trigger page overflow. Giving the breadcrumb its own full-width row on mobile preserves all toolbar controls while letting users touch-scroll long paths horizontally.
+- **Minimal Vanilla JS Auto-Scroll:** CSS alone cannot reliably initialize horizontal scroll position to the trailing end without RTL side effects, so a small `DOMContentLoaded` check aligns `.breadcrumb-current` into view on load without interfering with subsequent manual or keyboard scrolling.
+
+
+---
+
+## [2026-11-27] - Fix Mobile Breadcrumb Touch Panning, Drag-to-Scroll & Static Cache Busting
+
+### 1. User Directive & Intent Reflection
+- **What the user reported:**
+  - On mobile, the breadcrumb trail was still not drag/touch scrollable and only showed ~2-3 folders.
+
+### 2. Actions Taken (What Was Done)
+1. **CSS Touch Panning & Mobile Typography (`app/static/css/gallery.css`):**
+   - Added `flex-shrink: 0` on `.toolbar-primary`, `touch-action: pan-x`, `user-select: none`, and `.is-scrollable`/`.is-dragging` grab cursors on `.breadcrumb-trail`, plus `-webkit-user-drag: none` on `.breadcrumb-root, .breadcrumb-ancestor`.
+   - Tightened mobile breadcrumb sizing (`font-size: 11px`, `letter-spacing: 0.8px`, `gap: 6px`, `min-height: 36px` tap targets) inside `@media (max-width: 768px)`.
+2. **Prevented Link Ghost-Drag & Added Pointer Drag-to-Scroll (`app/templates/gallery/partials/toolbar.html`, `app/static/js/gallery.js`):**
+   - Added `draggable="false"` on breadcrumb `<a>` links and `dragstart` prevention in JS.
+   - Enhanced `initBreadcrumbScroll()` with pointer/mouse drag-to-scroll (preserving native touch scrolling and click navigation) and a `load` fallback scroll to `.breadcrumb-current` if layout settles after `DOMContentLoaded`.
+3. **Static Asset Cache Busting (`app/templates/base.html`):**
+   - Appended `?v=20261127b` to `tokens.css`, `gallery.css`, and `gallery.js` so mobile browsers fetch the updated styles and scripts immediately instead of serving cached pre-edit assets.
+
+### 3. Rationale & Architecture Decisions (Why It Was Done)
+- **Explicit `touch-action: pan-x` + No Native Link Drag:** Inside `overflow: hidden` shell containers, `<a>` tags without `touch-action: pan-x` and `draggable="false"` can intercept horizontal drag gestures on mobile and pointer devices. Handling pointer drag for non-touch inputs while leaving native touch panning enabled ensures smooth scrolling across both real phones and browser device emulators.
+
+
+---
+
+## [2026-11-27] - Display Immediate Child Folder Cards in Main Content Area
+
+### 1. User Directive & Intent Reflection
+- **What the user asked:**
+  - Display the current folder's immediate child folders in the main library content area alongside or directly before the image grid using visually distinct folder cards, without recursively showing deeper descendants, duplicate DB queries, or cross-user folders.
+
+### 2. Actions Taken (What Was Done)
+1. **Reused Existing Single-Query Tree Data (`app/apps/gallery/services/folder_tree.py`, `app/apps/gallery/views.py`):**
+   - Extended `build_folder_tree()` to return `active_children` directly from the already-fetched, `owner=user`-scoped, `photo_count`-annotated `children_map` (with a single `owner=user, parent=active_folder` fallback only if `truncated` is True).
+   - Passed `child_folders` into `index_view` context with zero additional database queries in normal operation.
+2. **Added Child Folder Grid Partial & Styling (`app/templates/gallery/partials/child_folders.html`, `app/templates/gallery/index.html`, `app/static/css/gallery.css`, `app/templates/base.html`):**
+   - Created `child_folders.html` rendering `<a href="{% url 'gallery:index' %}?folder={{ child.id }}" class="folder-card">` cards inside `#child-folders-grid` directly before `#main-photo-grid` (and suppressing the empty-photo placeholder when subfolders are present).
+   - Styled `.folder-grid` and `.folder-card` with a 3px amber left border, amber-tinted folder icon badge, folder name, `FOLDER · N PHOTOS` metadata, chevron, hover/focus-visible states, and responsive mobile columns (`minmax(140px, 1fr)`).
+   - Bumped `gallery.css` cache-busting query string in `base.html` to `?v=20261127c`.
+3. **Added Tests (`app/apps/gallery/tests/test_folder_hierarchy.py`):**
+   - Added `test_immediate_child_folders_displayed_in_main_content_and_isolated` covering immediate children (including empty folders), exclusion of grandchildren, photo grid coexistence, container-only folders without direct photos, leaf empty state, and cross-user 404 isolation.
+
+### 3. Rationale & Architecture Decisions (Why It Was Done)
+- **Zero-Duplicate-Query Reuse:** `build_folder_tree()` already queries all user folders with `Count('photos')` annotated, so extracting `active_children` there avoids an extra `Folder` query on every folder page load while keeping strict `owner=user` isolation.
+- **Dedicated Section Directly Before `#main-photo-grid`:** Keeps `viewer.js`'s `.photo-card` collection and `#main-photo-grid` behavior untouched while providing a distinct, responsive, keyboard-navigable folder card layout on both desktop and mobile.
+
+
+---
+
+## [2026-11-27] - Show Top-Level Folders in Main Content Area at Library Root
+
+### 1. User Directive & Intent Reflection
+- **What the user asked:**
+  - Display all main (top-level) folders—without nested child folders—directly in the main content area when viewing the Library root (`/`), instead of only showing the empty-state prompt to choose a folder.
+
+### 2. Actions Taken (What Was Done)
+1. **Exposed Top-Level Folders Without Extra Queries (`app/apps/gallery/services/folder_tree.py`, `app/apps/gallery/views.py`):**
+   - Added `root_folders` (`parent_id=None`, `owner=user`, `photo_count` annotated) to `build_folder_tree()`'s return dict using the existing `children_map` (with a `parent__isnull=True` fallback only when `truncated` is `True`).
+   - Updated `index_view` to set `child_folders` to `tree_data['root_folders']` at the Library root (`not active_folder and not all_media_mode`), `tree_data['active_children']` inside a folder, and `[]` in `ALL MEDIA` mode.
+2. **Contextual Section Heading (`app/templates/gallery/partials/child_folders.html`):**
+   - Updated header and `aria-label` to render `FOLDERS (N)` at the Library root and `SUBFOLDERS (N)` inside a folder; users with zero folders continue to see `empty_state.html`.
+3. **Extended Tests (`app/apps/gallery/tests/test_folder_hierarchy.py`):**
+   - Extended `test_immediate_child_folders_displayed_in_main_content_and_isolated` to verify that top-level folders appear at `/` while nested children and other users' folders are excluded, and that a user with zero folders still receives the empty-state prompt.
+
+### 3. Rationale & Architecture Decisions (Why It Was Done)
+- **Zero Duplicate Queries & Unified Card UI:** Reuses the exact same `build_folder_tree()` data, `child_folders.html` card grid, and ownership scoping so navigating from `LIBRARY` root into any folder and its subfolders is visually and structurally consistent across desktop and mobile.
+
+
+---
+
+## [2026-11-27] - Fix Mobile Vertical Scrolling & Narrow-Viewport Overflow on Account Settings
+
+### 1. User Directive & Intent Reflection
+- **What the user asked:**
+  - Identify why the account-settings page cannot be vertically scrolled on mobile and fix it with the smallest CSS/template change without breaking desktop layout or gallery scrolling.
+
+### 2. Actions Taken (What Was Done)
+1. **Identified Root Cause:**
+   - Global `body` CSS set `height: 100dvh; overflow: hidden;` (intended for the fixed-shell gallery view), while `.settings-page` and `.settings-main` had no internal scroll container, clipping everything below `100dvh` on mobile and shorter viewports.
+   - Additionally, `.settings-page .top-header` did not wrap on `320px–375px` viewports and `.settings-card` / `.form-input` lacked `min-width: 0` containment.
+2. **Enabled Document Scrolling on Account Settings (`app/templates/base.html`, `app/templates/accounts/settings.html`, `app/templates/accounts/confirm_delete.html`, `app/static/css/gallery.css`):**
+   - Added `{% block body_class %}{% endblock %}` on `<body>` in `base.html`, opted `settings.html` and `confirm_delete.html` into `scrollable-page`, and added `body.scrollable-page { height: auto; min-height: 100dvh; overflow-x: hidden; overflow-y: auto; }` in `gallery.css`.
+   - Added `min-width: 0` / `width: 100%` containment on `.settings-main`, `.settings-container`, `.settings-card`, and mobile `.settings-card .form-input`, plus responsive header wrapping for `.settings-page .top-header` inside `@media (max-width: 768px)`.
+   - Bumped `gallery.css` cache-busting query string in `base.html` to `?v=20261127d`.
+3. **Updated Tests (`app/apps/accounts/tests.py`):**
+   - Asserted `class="scrollable-page"` on `settings.html` and `confirm_delete.html` and verified `gallery:index` does not receive it.
+
+### 3. Rationale & Architecture Decisions (Why It Was Done)
+- **Document Scrolling Over Nested Scroll Containers:** Using `body.scrollable-page` preserves `body { height: 100dvh; overflow: hidden; }` for the gallery shell while allowing native document scrolling on account settings so mobile keyboards smoothly scroll focused inputs into view without fixed headers obstructing lower fields.
+
+
+---
+
+## [2026-11-27] - Fix Mobile Lightbox Zoom Resolution & Progressive Original Upgrade
+
+### 1. User Directive & Intent Reflection
+- **What the user asked:**
+  - Implement the smallest fix for blurry mobile Lightbox zoom compared to the crisp Loupe magnifier, without loading original images in the thumbnail grid.
+
+### 2. Actions Taken (What Was Done)
+1. **Crisp Zoom Sizing Without Compositor Texture Upscaling (`app/static/css/gallery.css`, `app/static/js/viewer.js`):**
+   - Removed `will-change: transform;` from `.lightbox-image-stage` and added `max-height: 78dvh` plus explicit `image-orientation: from-image` on `.lightbox-main-img` and `.loupe-lens`.
+   - Updated `LightboxViewer.updateStageTransform()` so zooming (`zoomLevel > 1.0`) scales `#lightbox-main-img`'s CSS layout dimensions (`width`/`height`) relative to its `1x` viewport-fitted size rather than applying GPU `transform: scale()`, allowing mobile browsers to rasterize directly from the full decoded image bitmap while preserving pan/rotation transforms and accurate Loupe coordinates.
+2. **Progressive Original-Resolution Upgrade in Lightbox (`app/static/js/viewer.js`, `app/templates/base.html`):**
+   - Updated `LightboxViewer.loadImage()` with stale-request guards (`requestedPhotoId`) and an off-screen `Image()` preloader that swaps `this.mainImg.src` to `data.original_url` for `JPEG`/`PNG` photos once downloaded (keeping the grid on `400×400` thumbnails and `RAW` photos on `preview_image`).
+   - Bumped `gallery.css` and `viewer.js` cache-busting query strings in `base.html` to `?v=20261127e`.
+3. **Added Test (`app/apps/gallery/tests/test_uploads.py`):**
+   - Added `LightboxImageSourceTests` verifying the grid serves `photo.thumbnail.url` (`400×400`) while `photo_detail_json` exposes both `preview_url` and `original_url`.
+
+### 3. Rationale & Architecture Decisions (Why It Was Done)
+- **Layout Dimension Zooming vs `transform: scale()`:** `will-change: transform` + `transform: scale()` caches `#lightbox-image-stage` as a `1x` mobile-width GPU texture and upscales it blurrily, whereas sizing `#lightbox-main-img` matches the Loupe's `background-size` rasterization path at native device resolution.
+- **Flicker-Free Preload Upgrade:** Preloading `original_url` in an off-screen `Image` keeps the fast `1920px` preview visible with no blank flash while delivering full original detail when available.
+
+
+---
+
+## [2026-11-27] - Disable Automatic Full-Resolution Original Loading in Lightbox
+
+### 1. User Directive & Intent Reflection
+- **What the user asked:**
+  - Confirm whether the Lightbox auto-loads full-resolution originals and disable that behavior because it makes image loading sluggier.
+
+### 2. Actions Taken (What Was Done)
+1. **Removed Background Original Preload (`app/static/js/viewer.js`, `app/templates/base.html`):**
+   - Removed the `originalLoader` preload and `original_url` swap from `LightboxViewer.loadImage()` so the viewer strictly loads `photo.previewUrl` (`preview_image`, or `original_file` for GIFs) while preserving the `requestedPhotoId` stale-request guard and crisp layout-dimension zoom (`updateStageTransform()`).
+   - Bumped `viewer.js` cache-busting query string in `base.html` to `?v=20261127f`.
+
+### 3. Rationale & Architecture Decisions (Why It Was Done)
+- **Fast Lightbox Navigation Without Heavy Original Transfers:** Keeping `mainImg.src` on the `1920×1920` web preview avoids downloading multi-megabyte original files when browsing photos, while layout-dimension zooming still resolves mobile zoom blurriness.
+
+
+---
+
+## [2026-11-27] - On-Demand "Load Full-Resolution Image" Button in Lightbox
+
+### 1. User Directive & Intent Reflection
+- **What the user asked:**
+  - Add an on-demand "Load full-resolution image" button to the Lightbox viewer that requests the protected original image only when clicked, disables and shows a loading state while keeping the preview visible, swaps in the original while preserving zoom controls, shows active state when loaded, and displays a helpful error without breaking the viewer on failure.
+
+### 2. Actions Taken (What Was Done)
+1. **Added Button & Status Banner (`app/templates/gallery/partials/lightbox.html`, `app/static/css/gallery.css`, `app/templates/base.html`):**
+   - Added `#lightbox-fullres-btn` (`LOAD FULL-RESOLUTION`, `aria-label="Load full-resolution image"`) and `#lightbox-status-msg` (`role="alert"`, `hidden`) inside `.lightbox-bottom-bar`.
+   - Added `.lightbox-btn:focus-visible`, `.lightbox-btn.is-loading`, `.lightbox-btn.is-active`, and `.lightbox-status-msg` styles, and bumped `gallery.css` / `viewer.js` cache-busting query strings to `?v=20261127g`.
+2. **Implemented Explicit Fetch & Decode Flow (`app/static/js/viewer.js`):**
+   - Added `loadFullResolution()`, `setFullResButtonState()`, `showStatusError()`, `clearStatusMessage()`, and `revokeObjectUrl()` on `LightboxViewer`.
+   - Fetches `data.original_url` via `fetch(originalUrl, { credentials: 'same-origin' })` only when requested, decodes via `Image` + object URL before replacing `mainImg.src` (preserving `zoomLevel`, `panX`, `panY`, `rotation`, and updating the Loupe if active), blocks duplicate requests while loading or active, and keeps the preview visible with an error message on failure or RAW files.
+3. **Extended Tests (`app/apps/gallery/tests/test_uploads.py`):**
+   - Extended `LightboxImageSourceTests` to verify `#lightbox-fullres-btn` and `#lightbox-status-msg` markup and confirm protected `original_url` serving returns `200` for the owner and `404` for another user.
+
+### 3. Rationale & Architecture Decisions (Why It Was Done)
+- **Single-Request Protected Fetch + Object URL:** Fetching `original_url` once via `fetch` with same-origin credentials enforces `protected_media_serve` ownership checks, captures HTTP failure codes for clear user feedback, avoids duplicate network fetches when assigning `mainImg.src`, and cleanly revokes object URLs on photo change or modal close.
+
+
+---
+
+## [2026-11-27] - Add Photo Selection Mode to Image Grid
+
+### 1. User Directive & Intent Reflection
+- **What the user asked:**
+  - Add a photo-selection mode to the folder image grid with a "Select" button above the grid, per-photo selection controls hidden until selection mode starts, visual selected-card distinction, live selected count, and a "Cancel" button that clears selections and restores normal Lightbox viewing, without adding any move API.
+
+### 2. Actions Taken (What Was Done)
+1. **Toolbar & Grid Card Markup (`app/templates/gallery/partials/toolbar.html`, `app/templates/gallery/partials/grid.html`):**
+   - Added `#photo-select-mode-btn` (`SELECT`), `#photo-select-cancel-btn` (`CANCEL`, initially `hidden`), and `#photo-selection-count` (`0 SELECTED`, initially `hidden`) in `.toolbar-secondary-right` when `photos` are present.
+   - Added `.photo-card-select-btn` (`role="checkbox"`, `aria-checked="false"`, initially `hidden`) to each `.photo-card`.
+2. **Selection Styling (`app/static/css/gallery.css`, `app/templates/base.html`):**
+   - Added `.selection-toggle-btn`, `.selection-cancel-btn`, `.selection-count-text`, `.photo-card-select-btn`, `.photo-card.is-selected` (amber outline/border, subtle amber thumbnail overlay, tinted footer, checked amber checkbox), and `:focus-visible` outlines.
+   - Bumped `gallery.css`, `gallery.js`, and `viewer.js` cache-busting query strings in `base.html` to `?v=20261127h`.
+3. **Selection & Viewer Guard Logic (`app/static/js/gallery.js`, `app/static/js/viewer.js`):**
+   - Added `initPhotoSelection()` in `gallery.js` supporting click, keyboard (`Enter`/`Space` on selection buttons or cards, `Escape` to cancel), live count updates, and `Cancel` reset.
+   - Added `isSelectionModeActive()` guard in `LightboxViewer.refreshPhotoList()` so clicking cards or checkboxes during selection mode never opens the Lightbox while normal viewing outside selection mode stays unchanged.
+4. **Added Tests (`app/apps/gallery/tests/test_folder_hierarchy.py`):**
+   - Added `PhotoSelectionModeUiTests` verifying initial hidden state of selection controls, checkbox attributes per photo card, and omission on empty folders.
+
+### 3. Rationale & Architecture Decisions (Why It Was Done)
+- **Capture-Phase Grid Delegation + Viewer Mode Guard:** Handling selection clicks at `#main-photo-grid` in capture phase alongside `isSelectionModeActive()` in `LightboxViewer` guarantees selection toggles never accidentally open the Lightbox on touch or desktop while keeping `.photo-card-fav-btn` and normal Lightbox viewing intact.
+
+
+---
+
+## [2026-11-27] - Extend Photo Selection Mode with Select All & Clear All
+
+### 1. User Directive & Intent Reflection
+- **What the user asked:**
+  - Extend photo-selection mode with `Select All` (selecting every photo currently displayed in the open folder without selecting hidden/child/other-user items) and `Clear All` (deselecting all photos while staying in selection mode), keeping `Cancel` and empty-folder safety intact.
+
+### 2. Actions Taken (What Was Done)
+1. **Added Toolbar Controls (`app/templates/gallery/partials/toolbar.html`, `app/static/css/gallery.css`, `app/templates/base.html`):**
+   - Added `#photo-select-all-btn` (`SELECT ALL`) and `#photo-clear-all-btn` (`CLEAR ALL`, initially `hidden` and `disabled`) in `.toolbar-secondary-right` alongside `#photo-select-cancel-btn`.
+   - Added `.selection-action-btn` styles (`:hover:not(:disabled)`, `:disabled`, `[aria-pressed="true"]`, `:focus-visible`, and mobile `min-height: 32px`) and bumped `gallery.css` / `gallery.js` cache-busting query strings in `base.html` to `?v=20261127i`.
+2. **Implemented Select All & Clear All Logic (`app/static/js/gallery.js`):**
+   - Updated `initPhotoSelection()` with `selectAllDisplayed()` and `clearAllSelections()` scoped strictly to `mainGrid.querySelectorAll('.photo-card')`.
+   - Updated `updateCount()` to keep `selectedCount` accurate without duplicates, toggle `aria-pressed` on `Select All` when all displayed photos are selected vs manually deselected, and disable `Clear All` when `0` photos are selected.
+3. **Extended Tests (`app/apps/gallery/tests/test_folder_hierarchy.py`):**
+   - Extended `PhotoSelectionModeUiTests` to verify `photo-select-all-btn` and `photo-clear-all-btn` initial hidden state and omission on empty folders.
+
+### 3. Rationale & Architecture Decisions (Why It Was Done)
+- **DOM-Scoped Selection State:** Querying only `.photo-card` elements inside `#main-photo-grid` guarantees `Select All` acts exclusively on the authenticated user's currently rendered photos (excluding child folder cards, other pages, filtered-out photos, and other users' libraries), while `Clear All` clears selection without leaving selection mode.
+
+
+---
+
+## [2026-11-27] - Implement Atomic Bulk Photo Move Backend Endpoint
+
+### 1. User Directive & Intent Reflection
+- **What the user asked:**
+  - Implement the backend operation for moving multiple selected photos into another folder using JSON `{ "image_ids": [...], "destination_folder_id": ... }` following existing Django URL, view, CSRF, and authorization conventions, executing atomically with zero partial moves and without per-image ownership queries (no folder-picker UI yet).
+
+### 2. Actions Taken (What Was Done)
+1. **Added URL Route (`app/apps/gallery/urls.py`):**
+   - Added `photos/move/` (`name='photo_bulk_move'`) and optional `gallery/photos/move/` alias pointing to `views.photo_bulk_move`.
+2. **Implemented `photo_bulk_move` (`app/apps/gallery/views.py`):**
+   - Decorated with `@login_required` and `@require_POST` (using Django's standard `CsrfViewMiddleware`).
+   - Validated `application/json` content-type, JSON object body, non-empty list of positive integer `image_ids` (rejecting booleans/strings/negatives), and positive integer `destination_folder_id`.
+   - Wrapped destination folder ownership check, single-query `id__in` + `owner=request.user` photo ownership/existence verification, and bulk `.update(folder=destination_folder, date_modified=timezone.now())` inside `transaction.atomic()` to prevent partial moves and return structured JSON.
+3. **Added Tests (`app/apps/gallery/tests/test_photo_move.py`):**
+   - Added `PhotoBulkMoveTests` covering auth (`302`), method checks (`405`), CSRF enforcement (`403`), malformed/invalid JSON & types (`400`), bulk move success + `assertNumQueries`, partial-move prevention, and cross-user isolation (`404`).
+
+### 3. Rationale & Architecture Decisions (Why It Was Done)
+- **Single-Query Ownership Verification + Atomic Bulk Update:** Checking `Photo.objects.filter(id__in=unique_ids, owner=request.user).values_list('id', flat=True)` against `len(unique_ids)` inside `transaction.atomic()` avoids $O(N)$ per-photo queries and guarantees all-or-nothing atomicity before executing a single SQL `UPDATE`.
+
+
+---
+
+## [2026-11-27] - Fix Hidden State Specificity for Selection Toolbar Controls
+
+### 1. User Directive & Intent Reflection
+- **What the user reported:**
+  - `Select All`, `Clear All`, and `Cancel` buttons were visible even before `Select` was clicked and selection mode was active.
+
+### 2. Actions Taken (What Was Done)
+1. **Added Explicit `[hidden]` CSS Rule (`app/static/css/gallery.css`, `app/templates/base.html`):**
+   - Added `display: none;` for `.selection-toggle-btn[hidden]`, `.selection-action-btn[hidden]`, `.selection-cancel-btn[hidden]`, and `.selection-count-text[hidden]` so `display: inline-flex;` on the class selectors no longer overrides the HTML `hidden` attribute.
+   - Bumped `gallery.css` cache-busting query string in `base.html` to `?v=20261127j`.
+
+### 3. Rationale & Architecture Decisions (Why It Was Done)
+- **CSS Specificity:** Class selectors like `.selection-action-btn { display: inline-flex; }` override the browser user-agent `[hidden] { display: none; }` rule unless `[hidden]` is explicitly matched in author CSS.
+
+
+---
+
+## [2026-11-27] - Add Destination-Folder Picker Modal for Bulk Photo Move
+
+### 1. User Directive & Intent Reflection
+- **What the user asked:**
+  - Add a "Move selected" button when at least one photo is selected, opening an accessible folder-picker dialog reusing existing modal and folder-tree patterns to browse nested authorized folders, display the selected destination, disable Move until a valid destination is chosen, preserve selection on Cancel/Escape, and execute the move only when Move is confirmed.
+
+### 2. Actions Taken (What Was Done)
+1. **Added Toolbar Trigger & Folder-Picker Modal (`app/templates/gallery/partials/toolbar.html`, `app/templates/gallery/partials/modals.html`, `app/templates/gallery/partials/move_folder_tree_node.html`):**
+   - Added `#photo-move-selected-btn` (`MOVE SELECTED`, initially `hidden` and `disabled`) in `.toolbar-secondary-right`.
+   - Added `#move-photos-modal` (`role="dialog"`, `aria-modal="true"`, `aria-labelledby="move-photos-title"`) with `#move-destination-summary`, recursive `move_folder_tree_node.html` tree reusing `folder_tree` (`owner=request.user`), and `CANCEL` / `MOVE` (initially `disabled`) actions.
+2. **Added Picker Styling & Interactive Focus/Tree Logic (`app/static/css/gallery.css`, `app/static/js/gallery.js`, `app/templates/base.html`):**
+   - Added `.selection-move-btn` and `.move-folder-*` styles in `gallery.css` and bumped `gallery.css` / `gallery.js` cache-busting query strings in `base.html` to `?v=20261127k`.
+   - Updated `initPhotoSelection()` and added `initMovePhotosModal()` in `gallery.js` with nested folder expand/collapse (`click`, `ArrowRight`/`ArrowLeft`), destination selection highlighting, `Tab`/`Shift+Tab` focus trap, `Escape` closing without exiting selection mode or clearing selected photos, focus restoration to `#photo-move-selected-btn`, and `POST /photos/move/` submission only when `MOVE` is activated.
+3. **Extended Tests (`app/apps/gallery/tests/test_folder_hierarchy.py`):**
+   - Extended `PhotoSelectionModeUiTests` to verify `#photo-move-selected-btn`, `#move-photos-modal`, nested authorized destination folders, disabled initial `MOVE` button, and exclusion of other users' folders.
+
+### 3. Rationale & Architecture Decisions (Why It Was Done)
+- **Reuse `folder_tree` & Existing `.modal-backdrop` Pattern:** Rendering `folder_tree` inside the same modal architecture used across the app ensures strict `owner=request.user` isolation, consistent studio styling, zero duplicate DB queries, and clear separation between picking a destination and confirming the bulk move.
+
+
+---
+
+## [2026-11-27] - Connect Bulk Move Confirmation Flow & Success/Error Feedback
+
+### 1. User Directive & Intent Reflection
+- **What the user asked:**
+  - Connect the photo-selection UI and destination-folder picker to `POST /photos/move/` with CSRF protection, single-flight loading lock, success state cleanup (removing moved photos / refreshing folder, clearing selection mode, closing picker, displaying success feedback), and recoverable failure handling that preserves the selection and shows useful errors.
+
+### 2. Actions Taken (What Was Done)
+1. **Enhanced Bulk-Move Submission & Feedback (`app/static/js/gallery.js`, `app/templates/base.html`):**
+   - Added safe DOM toast helpers `showToast()` and `initPendingToast()` (persisting post-reload confirmation across `window.location.reload()` via `sessionStorage` with `textContent` escaping).
+   - Wired `exitSelectionMode` into `initMovePhotosModal()`, disabled close/cancel/folder-tree clicks (`aria-busy="true"`) while `isSubmitting` is active, parsed JSON and non-JSON (`403`/HTTP) errors cleanly without clearing selected photos on failure, and on success removed moved cards, exited selection mode, closed the picker modal, displayed the success toast, and reloaded the current folder.
+   - Bumped `gallery.js` cache-busting query string in `base.html` to `?v=20261127l`.
+2. **Extended Integration Tests (`app/apps/gallery/tests/test_photo_move.py`):**
+   - Added `test_source_and_destination_grids_update_after_bulk_move` verifying moved photos are removed from the source folder grid and appear in the nested destination folder grid after `POST /photos/move/`.
+
+### 3. Rationale & Architecture Decisions (Why It Was Done)
+- **Clean State Synchronization + Persistent Success Toast:** Removing moved cards, exiting selection mode, closing the modal, and persisting the success toast across reload gives immediate feedback while ensuring sidebar counts, subfolder card counts, `ALL`/`FAVOURITES` tab counts, and Lightbox photo lists reflect the committed database state.
+
+
+---
+
+## [2026-11-27] - Implement Bulk Photo Deletion via Selection Mode
+
+### 1. User Directive & Intent Reflection
+- **What the user asked:**
+  - Implement bulk image deletion via the same photo-selection menu.
+
+### 2. Actions Taken (What Was Done)
+1. **Backend Endpoint & Shared Validation (`app/apps/gallery/urls.py`, `app/apps/gallery/views.py`):**
+   - Extracted `_parse_bulk_photo_json()` to share JSON content-type, object, and positive-integer `image_ids` validation between `photo_bulk_move` and `photo_bulk_delete`.
+   - Added `photo_bulk_delete` (`POST /photos/delete/`, `name='photo_bulk_delete'`, plus `/gallery/photos/delete/` alias) decorated with `@login_required` and `@require_POST`, verifying single-query `id__in` + `owner=request.user` ownership inside `transaction.atomic()` to prevent partial deletes while firing `post_delete` file cleanup signals.
+2. **Selection Toolbar, Confirmation Modal & JS (`app/templates/gallery/partials/toolbar.html`, `app/templates/gallery/partials/modals.html`, `app/static/css/gallery.css`, `app/static/js/gallery.js`, `app/templates/base.html`):**
+   - Added `#photo-delete-selected-btn` (`DELETE SELECTED`, visible/enabled when `>= 1` photo is selected) and `#delete-photos-modal` confirmation dialog.
+   - Extracted shared `submitSelectionBulkJson()`, `completeBulkSelectionSuccess()`, and `trapModalTabFocus()` helpers in `gallery.js` and added `initDeletePhotosModal()` with focus management, `Escape`/`Cancel` state preservation, loading lock, recoverable error handling, and success toast + reload.
+   - Bumped `gallery.css` and `gallery.js` cache-busting query strings in `base.html` to `?v=20261127m`.
+3. **Tests (`app/apps/gallery/tests/test_photo_move.py`, `app/apps/gallery/tests/test_folder_hierarchy.py`):**
+   - Added `PhotoBulkDeleteTests` covering auth (`302`), methods (`405`), CSRF (`403`), invalid JSON (`400`), atomic deletion + disk file removal, and partial-delete/ownership isolation (`404`); extended `PhotoSelectionModeUiTests` for the delete button and modal markup.
+
+### 3. Rationale & Architecture Decisions (Why It Was Done)
+- **Shared Validation & Atomic Signal-Safe Deletion:** Reusing `_parse_bulk_photo_json()` and `submitSelectionBulkJson()` eliminates duplication between bulk move and bulk delete, while `QuerySet.delete()` inside `transaction.atomic()` guarantees all-or-nothing DB deletion and removes orphaned media files from disk via `Photo` `post_delete` signals.
+
+
+---
+
+## [2026-11-27] - Replace Sidebar Folder Trash Icon with Three-Dot Action Menu
+
+### 1. User Directive & Intent Reflection
+- **What the user asked:**
+  - Replace each sidebar folder's directly visible trash icon with a persistent three-dot action button (`Open actions for [folder name]`) that opens a compact dropdown menu containing the existing `Delete` action, keeping only one menu open at a time, closing on outside click or `Escape`, and never navigating into the folder.
+
+### 2. Actions Taken (What Was Done)
+1. **Updated Sidebar Folder Template (`app/templates/gallery/partials/folder_tree_node.html`):**
+   - Replaced the direct trash icon button with `.folder-actions-menu-wrap` containing `.folder-actions-btn` (`aria-haspopup="menu"`, `aria-expanded="false"`, `aria-label="Open actions for {{ node.folder.name }}"`) and `.folder-actions-dropdown` (`role="menu"`, initially `hidden`) holding the `.delete-folder-btn` (`role="menuitem"`, `Delete`).
+2. **Added Persistent Menu & Truncation-Safe Styles (`app/static/css/gallery.css`, `app/templates/base.html`):**
+   - Replaced `.delete-folder-btn` styles with `.folder-actions-menu-wrap` (`flex-shrink: 0`), persistent `.folder-actions-btn` (`28px` desktop, `36px` mobile), `.folder-actions-dropdown` (including `.open-up` flip and `[hidden]` rule), `.folder-action-menu-item`, and `.folder-item.menu-open` stacking.
+   - Bumped `gallery.css` and `gallery.js` cache-busting query strings in `base.html` to `?v=20261127n`.
+3. **Added Single-Menu Toggle & Keyboard Logic (`app/static/js/gallery.js`):**
+   - Wired `.folder-actions-btn` click and `ArrowDown` handlers in `initFolderActions()` with `closeAllFolderMenus()`, outside-click dismissal, `Escape` dismissal with focus restoration, bottom-edge `.open-up` flip inside `#folders-list-container`, and automatic menu dismissal before opening `#delete-folder-modal`.
+4. **Added Test (`app/apps/gallery/tests/test_folder_hierarchy.py`):**
+   - Added `test_sidebar_folder_three_dot_action_menu_replaces_direct_trash_icon` verifying the three-dot trigger attributes, hidden menu container, `Delete` menuitem, and removal of the direct trash button.
+
+### 3. Rationale & Architecture Decisions (Why It Was Done)
+- **Sibling Menu Wrapper + `flex-shrink: 0`:** Keeping `.folder-actions-menu-wrap` as a `flex-shrink: 0` sibling of `.folder-item-left` (`min-width: 0`) ensures long folder names truncate cleanly without pushing the three-dot trigger out of the sidebar and prevents menu clicks from triggering folder link navigation.
+
+
+---
+
+## [2026-11-27] - Add "Rename Folder" Action to Sidebar Three-Dot Menu
+
+### 1. User Directive & Intent Reflection
+- **What the user asked:**
+  - Add a "Rename folder" action to each sidebar folder's three-dot menu reusing the existing `folder_update` endpoint, enforcing auth/ownership, trimming, length, duplicate, and anti-filesystem-path validation, and updating the sidebar and breadcrumb in-place without a full page reload.
+
+### 2. Actions Taken (What Was Done)
+1. **Shared Folder Name & Path Validation (`app/apps/gallery/models.py`, `app/apps/gallery/forms.py`, `app/apps/gallery/views.py`):**
+   - Added `validate_folder_name()` in `models.py` (used by `Folder.clean()` and `FolderForm.clean_name()`) to trim names and reject empty values, `/`, `\`, null bytes, `.`, `..`, and Windows drive prefixes.
+   - Updated `_folder_form_error_message()` and `folder_update()` (`POST /folder/<pk>/update/`) to surface path validation errors and handle `None` safely while preserving `parent_id`, auth, ownership (`owner=request.user`), and duplicate/length checks.
+2. **Rename Menu Item, Modal & Live DOM Updates (`app/templates/gallery/partials/folder_tree_node.html`, `app/templates/gallery/partials/modals.html`, `app/templates/gallery/partials/toolbar.html`, `app/static/js/gallery.js`, `app/templates/base.html`):**
+   - Added `.rename-folder-btn` (`Rename`) inside `.folder-actions-dropdown`, `#rename-folder-modal` prefilled with the current folder name, and `data-folder-id` attributes on `.breadcrumb-ancestor` / `.breadcrumb-current`.
+   - Implemented rename form submission in `initFolderActions()` updating the sidebar node, active/ancestor breadcrumbs, `document.title`, main-content folder cards, and destination picker names in-place with a success toast.
+   - Bumped `gallery.js` cache-busting query string in `base.html` to `?v=20261127o`.
+3. **Added Tests (`app/apps/gallery/tests/test_folder_hierarchy.py`):**
+   - Added `test_rename_folder_endpoint_validation_authorization_and_contents` verifying auth/CSRF/ownership, trimming, empty/oversized/duplicate/filesystem-path rejections, content preservation, and breadcrumb attributes.
+
+### 3. Rationale & Architecture Decisions (Why It Was Done)
+- **Reuse `folder_update` + Centralized Name Validator:** Reusing `POST /gallery/folder/<pk>/update/` and sharing `validate_folder_name()` between `Folder` and `FolderForm` guarantees consistent security and validation across create and rename flows without duplicating endpoints.
+
+
+---
+
+## [2026-11-27] - Add "Add Child Folder" Action to Sidebar Three-Dot Menu
+
+### 1. User Directive & Intent Reflection
+- **What the user asked:**
+  - Add an "Add child folder" action to each sidebar folder's three-dot menu opening a focused form for the new folder name with that folder pre-set as its parent, reusing `folder_create`, validating/trimming names and blocking unsafe paths/duplicates/unauthorized parents, and refreshing the affected sidebar branch (and open parent grid) without navigating away.
+
+### 2. Actions Taken (What Was Done)
+1. **Menu Item & Modal (`app/templates/gallery/partials/folder_tree_node.html`, `app/templates/gallery/partials/modals.html`, `app/templates/gallery/index.html`, `app/static/css/gallery.css`):**
+   - Added `.add-child-folder-btn` (`Add child folder`, `role="menuitem"`) to `.folder-actions-dropdown`.
+   - Added `#add-child-folder-modal` showing the target parent folder name, `#child-folder-parent-input`, `#child-folder-name-input`, `#add-child-folder-error`, `CANCEL`, and `CREATE FOLDER`.
+   - Added `data-active-folder-id` to `#gallery-scroll-pane` in `index.html`.
+2. **Delegated Sidebar Tree Actions & In-Place Branch/Grid Refresh (`app/static/js/gallery.js`, `app/templates/base.html`):**
+   - Switched sidebar folder toggle/menu/action listeners to event delegation on `#folders-tree` so dynamically added nodes immediately support expand/collapse and three-dot actions (`Add child folder`, `Rename`, `Delete`).
+   - Added `#add-child-folder-form` submission to `POST /gallery/folder/create/` using `validateFolderNameClient()`, inserting the new child node alphabetically into the parent's sidebar branch (upgrading leaf spacers to toggle buttons and expanding the branch), inserting a `.folder-card` into `#child-folders-grid` if the parent folder is open, and showing a success toast without navigating away.
+   - Bumped `gallery.css` and `gallery.js` cache-busting query strings in `base.html` to `?v=20261127p`.
+3. **Added Tests (`app/apps/gallery/tests/test_folder_hierarchy.py`):**
+   - Extended `test_sidebar_folder_three_dot_action_menu_replaces_direct_trash_icon` and added `test_add_child_folder_endpoint_validation_authorization_and_grids`.
+
+### 3. Rationale & Architecture Decisions (Why It Was Done)
+- **Reuse `folder_create` + Safe DOM Branch Insertion:** Reusing `POST /gallery/folder/create/` inherits `FolderForm` parent ownership filtering, `validate_folder_name()`, duplicate checks, and `MAX_DEPTH` limits, while building new sidebar/grid DOM nodes with `document.createElement` + `textContent` refreshes the UI in-place without navigation or XSS risk.
+
+
+---
+
+## [2026-11-27] - Cap Sidebar Folder Indentation at Level 3 & Add Deep-Level CSS Indicator
+
+### 1. User Directive & Intent Reflection
+- **What the user asked:**
+  - Cap sidebar folder-tree visual indentation at nesting level 3 while preserving the real nested hierarchy and expand/collapse controls, and display a CSS-generated leading `>`-style indicator on level 4 and deeper without adding decorative text to accessible folder names or widening the sidebar.
+
+### 2. Actions Taken (What Was Done)
+1. **CSS Indentation Cap & Leading Indicator (`app/static/css/gallery.css`, `app/templates/base.html`):**
+   - Reset `padding-left`, `margin-left`, and `border-left` on `.folder-tree-children .folder-tree-children .folder-tree-children` so levels 4 and deeper align at the same maximum indentation as level 3.
+   - Added a CSS border-drawn `>` chevron `::before` pseudo-element (`content: ""`) on level 4+ `.folder-item-left` nodes (highlighted in `--accent` when active) so screen readers do not announce decorative characters.
+   - Bumped `gallery.css` cache-busting query string in `base.html` to `?v=20261127q`.
+2. **Added Test (`app/apps/gallery/tests/test_folder_hierarchy.py`):**
+   - Added `test_deep_sidebar_tree_preserves_hierarchy_and_clean_accessible_names` verifying 5-level nested DOM structure, `aria-expanded="true"` parent toggles, three-dot action buttons, and clean accessible folder names.
+
+### 3. Rationale & Architecture Decisions (Why It Was Done)
+- **Pure CSS Nesting Cap + Empty-Content Chevron:** Capping indentation via nested `.folder-tree-children` selectors preserves the exact DOM tree, expand/collapse behavior, and `240px` sidebar width (keeping `.folder-actions-btn` visible even at `320px` viewports), while a `content: ""` border-drawn chevron remains silent to assistive technologies.
