@@ -1,8 +1,10 @@
-from django.contrib.auth.models import User
+from django.contrib.auth import get_user_model
 from django.test import Client, TestCase
 from django.urls import reverse
 
 from gallery.models import Folder
+
+User = get_user_model()
 
 
 class SidebarNewFolderTests(TestCase):

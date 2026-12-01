@@ -458,3 +458,71 @@ class AccountSettingsTests(TestCase):
             'new_password2': 'ValidNewPass99!',
         })
         self.assertEqual(resp_limited.status_code, 429)
+
+
+class CustomUserModelTests(TestCase):
+    def test_user_model_has_no_email_field(self):
+        User = get_user_model()
+        field_names = [f.name for f in User._meta.get_fields()]
+        self.assertEqual(User._meta.label, 'accounts.User')
+        self.assertNotIn('email', field_names)
+        self.assertNotIn('first_name', field_names)
+        self.assertNotIn('last_name', field_names)
+        self.assertEqual(User.USERNAME_FIELD, 'username')
+        self.assertEqual(User.REQUIRED_FIELDS, [])
+
+    def test_register_and_superuser_creation_without_email(self):
+        User = get_user_model()
+        client = Client()
+        register_url = reverse('register')
+
+        resp_get = client.get(register_url)
+        self.assertEqual(resp_get.status_code, 200)
+        self.assertNotContains(resp_get, 'name="email"')
+
+        resp_post = client.post(register_url, {
+            'username': 'noemailuser',
+            'password1': 'StrongUserPass123!',
+            'password2': 'StrongUserPass123!',
+        })
+        self.assertEqual(resp_post.status_code, 302)
+        self.assertTrue(User.objects.filter(username='noemailuser').exists())
+
+        admin_user = User.objects.create_superuser(username='rootadmin', password='AdminPassword123!')
+        self.assertTrue(admin_user.is_staff)
+        self.assertTrue(admin_user.is_superuser)
+
+        admin_client = Client()
+        self.assertTrue(admin_client.login(username='rootadmin', password='AdminPassword123!'))
+        resp_admin_list = admin_client.get(reverse('admin:accounts_user_changelist'))
+        self.assertEqual(resp_admin_list.status_code, 200)
+        resp_admin_add = admin_client.get(reverse('admin:accounts_user_add'))
+        self.assertEqual(resp_admin_add.status_code, 200)
+        self.assertNotContains(resp_admin_add, 'name="email"')
+        resp_admin_change = admin_client.get(reverse('admin:accounts_user_change', args=[admin_user.id]))
+        self.assertEqual(resp_admin_change.status_code, 200)
+        self.assertNotContains(resp_admin_change, 'name="email"')
+
+    def test_branding_svg_logo_favicon_and_new_theme_classes(self):
+        client = Client()
+        login_resp = client.get(reverse('login'))
+        self.assertEqual(login_resp.status_code, 200)
+        self.assertContains(login_resp, 'rel="icon" type="image/svg+xml"')
+        self.assertContains(login_resp, 'img/logo.svg')
+        self.assertContains(login_resp, 'class="brand-logo auth-logo"')
+        self.assertContains(login_resp, 'btn-solid-accent')
+        self.assertNotContains(login_resp, 'brand-badge')
+        self.assertNotContains(login_resp, 'btn-solid-amber')
+
+        User = get_user_model()
+        user = User.objects.create_user(username='branduser', password='Password123!')
+        self.assertTrue(client.login(username='branduser', password='Password123!'))
+
+        for url in [reverse('gallery:index'), reverse('account_settings')]:
+            resp = client.get(url)
+            self.assertEqual(resp.status_code, 200)
+            self.assertContains(resp, 'rel="icon" type="image/svg+xml"')
+            self.assertContains(resp, 'img/logo.svg')
+            self.assertNotContains(resp, 'brand-badge')
+            self.assertNotContains(resp, 'btn-solid-amber')
+            self.assertNotContains(resp, 'btn-outline-amber')

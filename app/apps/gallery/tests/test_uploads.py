@@ -3,7 +3,7 @@ import os
 import tempfile
 from unittest.mock import patch
 from django.test import TestCase, Client, override_settings
-from django.contrib.auth.models import User
+from django.contrib.auth import get_user_model
 from django.urls import reverse
 from django.core.files.uploadedfile import SimpleUploadedFile
 from PIL import Image
@@ -11,6 +11,8 @@ import numpy as np
 
 from gallery.models import Folder, Photo
 from gallery.services.image_processor import process_image_file
+
+User = get_user_model()
 
 
 class UploadAndProcessingTests(TestCase):

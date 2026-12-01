@@ -1,11 +1,13 @@
 import io
 from django.test import TestCase, Client
-from django.contrib.auth.models import User
+from django.contrib.auth import get_user_model
 from django.urls import reverse
 from django.core.files.uploadedfile import SimpleUploadedFile
 from PIL import Image
 
 from gallery.models import Folder, Photo, Tag
+
+User = get_user_model()
 
 
 class AuthAndIsolationTests(TestCase):

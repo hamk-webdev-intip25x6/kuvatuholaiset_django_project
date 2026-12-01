@@ -3,7 +3,7 @@ import json
 import os
 import re
 import tempfile
-from django.contrib.auth.models import User
+from django.contrib.auth import get_user_model
 from django.core.exceptions import ValidationError
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.db import IntegrityError, transaction
@@ -15,6 +15,8 @@ from PIL import Image
 from gallery.forms import FolderForm
 from gallery.models import Folder, Photo
 from gallery.services.folder_tree import build_folder_tree
+
+User = get_user_model()
 
 
 class FolderHierarchyModelAndValidationTests(TestCase):

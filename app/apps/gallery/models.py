@@ -1,9 +1,9 @@
 import os
 from collections import deque
+from django.conf import settings
 from django.db import models, transaction
 from django.db.models import F, Q
 from django.core.exceptions import ValidationError
-from django.contrib.auth.models import User
 from django.utils import timezone
 from django.db.models.signals import post_delete
 from django.dispatch import receiver
@@ -33,7 +33,7 @@ def validate_folder_name(raw_name):
 class Folder(models.Model):
     MAX_DEPTH = 10
 
-    owner = models.ForeignKey(User, on_delete=models.CASCADE, related_name='folders')
+    owner = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name='folders')
     parent = models.ForeignKey(
         'self',
         on_delete=models.PROTECT,
@@ -230,7 +230,7 @@ class Folder(models.Model):
 
 
 class Tag(models.Model):
-    owner = models.ForeignKey(User, on_delete=models.CASCADE, related_name='tags')
+    owner = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name='tags')
     name = models.CharField(max_length=100)
     created_at = models.DateTimeField(auto_now_add=True)
 
@@ -247,7 +247,7 @@ class Tag(models.Model):
 
 
 class Photo(models.Model):
-    owner = models.ForeignKey(User, on_delete=models.CASCADE, related_name='photos')
+    owner = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name='photos')
     folder = models.ForeignKey(Folder, on_delete=models.CASCADE, related_name='photos', null=True, blank=True)
     original_file = models.FileField(upload_to=upload_original_to)
     preview_image = models.ImageField(upload_to=upload_preview_to, null=True, blank=True)

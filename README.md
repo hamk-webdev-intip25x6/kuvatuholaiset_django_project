@@ -22,7 +22,6 @@ erDiagram
     User {
         bigint id PK
         string username
-        string email
         string password
     }
 

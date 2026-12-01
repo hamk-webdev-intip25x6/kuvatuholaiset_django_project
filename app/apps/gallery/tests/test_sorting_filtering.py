@@ -1,13 +1,15 @@
 import io
 from datetime import timedelta
 from django.test import TestCase, Client
-from django.contrib.auth.models import User
+from django.contrib.auth import get_user_model
 from django.urls import reverse
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.utils import timezone
 from PIL import Image
 
 from gallery.models import Folder, Photo, Tag
+
+User = get_user_model()
 
 
 class SortingAndFilteringTests(TestCase):

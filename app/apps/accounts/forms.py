@@ -2,10 +2,11 @@ import io
 import os
 from django import forms
 from django.contrib.auth import get_user_model
+from django.contrib.auth.forms import AdminUserCreationForm, BaseUserCreationForm, UserChangeForm
 from django.core.files.base import ContentFile
 from PIL import Image, ImageOps
 
-from .models import UserPreference
+from .models import User, UserPreference
 
 MAX_AVATAR_BYTES = 5 * 1024 * 1024  # 5 MB
 MIN_AVATAR_DIMENSION = 32
@@ -13,6 +14,30 @@ MAX_AVATAR_DIMENSION = 4096
 TARGET_AVATAR_SIZE = (512, 512)
 ALLOWED_AVATAR_EXTENSIONS = {'.jpg', '.jpeg', '.png', '.webp'}
 ALLOWED_AVATAR_PIL_FORMATS = {'JPEG', 'PNG', 'WEBP'}
+
+
+class CustomUserCreationForm(BaseUserCreationForm):
+    """Registration form bound to the custom username-only User model."""
+
+    class Meta(BaseUserCreationForm.Meta):
+        model = User
+        fields = ('username',)
+
+
+class CustomAdminUserCreationForm(AdminUserCreationForm):
+    """Admin creation form bound to the custom username-only User model."""
+
+    class Meta(AdminUserCreationForm.Meta):
+        model = User
+        fields = ('username',)
+
+
+class CustomUserChangeForm(UserChangeForm):
+    """Admin change form bound to the custom username-only User model."""
+
+    class Meta(UserChangeForm.Meta):
+        model = User
+        fields = '__all__'
 
 
 class ThemePreferenceForm(forms.Form):

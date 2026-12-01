@@ -2,7 +2,7 @@ import json
 from django.shortcuts import render, redirect
 from django.contrib.auth import login, logout, update_session_auth_hash
 from django.contrib.auth.decorators import login_required
-from django.contrib.auth.forms import UserCreationForm, PasswordChangeForm
+from django.contrib.auth.forms import PasswordChangeForm
 from django.contrib import messages
 from django.db import transaction
 from django.http import JsonResponse
@@ -12,6 +12,7 @@ from django.views.decorators.http import require_GET, require_POST, require_http
 from gallery.models import Folder
 from .forms import (
     AccountDeleteForm,
+    CustomUserCreationForm,
     ProfilePictureForm,
     ThemePreferenceForm,
     UsernameChangeForm,
@@ -26,7 +27,7 @@ def register_view(request):
         return redirect('gallery:index')
 
     if request.method == 'POST':
-        form = UserCreationForm(request.POST)
+        form = CustomUserCreationForm(request.POST)
         if form.is_valid():
             user = form.save()
             login(request, user)
@@ -35,7 +36,7 @@ def register_view(request):
         else:
             messages.error(request, "Please correct the errors below.")
     else:
-        form = UserCreationForm()
+        form = CustomUserCreationForm()
 
     return render(request, 'accounts/register.html', {'form': form})
 

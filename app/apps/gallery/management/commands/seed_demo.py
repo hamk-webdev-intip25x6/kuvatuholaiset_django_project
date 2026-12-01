@@ -2,7 +2,7 @@ import io
 import random
 from datetime import datetime, timedelta
 from django.core.management.base import BaseCommand
-from django.contrib.auth.models import User
+from django.contrib.auth import get_user_model
 from django.core.files.base import ContentFile
 from django.utils import timezone
 from PIL import Image, ImageDraw, ImageFont
@@ -15,6 +15,7 @@ class Command(BaseCommand):
     help = "Seeds database with demo user 'demo', folders 'jpgs' and 'NEWCARPIX', and 23 sample photos matching reference screenshots."
 
     def handle(self, *args, **options):
+        User = get_user_model()
         # 1. Create or get demo user
         user, created = User.objects.get_or_create(username='demo')
         user.set_password('demo1234')

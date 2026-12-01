@@ -828,3 +828,104 @@ This log provides a human-readable, chronological record of all changes, directi
 
 ### 3. Rationale & Architecture Decisions (Why It Was Done)
 - **Pure CSS Nesting Cap + Empty-Content Chevron:** Capping indentation via nested `.folder-tree-children` selectors preserves the exact DOM tree, expand/collapse behavior, and `240px` sidebar width (keeping `.folder-actions-btn` visible even at `320px` viewports), while a `content: ""` border-drawn chevron remains silent to assistive technologies.
+
+
+---
+
+## [2026-12-01] - Remove Unnecessary `email` Field via Custom Username-Only `User` Model
+
+### 1. User Directive & Intent Reflection
+- **What the user asked:**
+  - Pointed out the `email` field on `User` in the `README.md` ER diagram, asked whether it is a mandatory Django feature, and requested removing it if not.
+  - Note: While `email` is not mandatory in Django, Django's default `auth.User` (`AbstractUser`) defines `email` (`first_name`, `last_name`) on the `auth_user` table even when unused. Removing it cleanly from both the model/database schema and the ER diagram required switching to a custom `User` model (`AbstractBaseUser` + `PermissionsMixin`).
+
+### 2. Actions Taken (What Was Done)
+1. **Custom Username-Only User Model & Auth Setting (`app/apps/accounts/models.py`, `app/config/settings/base.py`):**
+   - Added `UserManager` (`create_user`, `create_superuser`) and `User(AbstractBaseUser, PermissionsMixin)` with `username`, `password`, `is_staff`, `is_active`, `is_superuser`, `date_joined`, `last_login`, `USERNAME_FIELD = 'username'`, `REQUIRED_FIELDS = []`, and no `email` field.
+   - Set `AUTH_USER_MODEL = 'accounts.User'` in `app/config/settings/base.py`.
+2. **Forms, Views, Admin & Gallery References (`app/apps/accounts/forms.py`, `app/apps/accounts/views.py`, `app/apps/accounts/admin.py`, `app/apps/gallery/models.py`, `app/apps/gallery/management/commands/seed_demo.py`, `app/apps/gallery/tests/*.py`):**
+   - Added `CustomUserCreationForm` (`BaseUserCreationForm`) and `CustomUserChangeForm` (`UserChangeForm`) bound to `accounts.User` and wired `register_view` to `CustomUserCreationForm`.
+   - Registered `User` in `accounts/admin.py` with a custom `UserAdmin` omitting `email`, `first_name`, and `last_name`.
+   - Replaced direct `django.contrib.auth.models.User` imports in `gallery/models.py` (using `settings.AUTH_USER_MODEL`), `seed_demo.py`, and gallery tests (using `get_user_model()`).
+3. **Migrations & Local Database Migration (`app/apps/accounts/migrations/0001_initial.py`, `app/db.sqlite3`):**
+   - Updated `accounts/migrations/0001_initial.py` to create `accounts.User` before `UserPreference` (depending on `auth.0012_alter_user_first_name_max_length`) and verified `makemigrations --check --dry-run` reports no pending changes.
+   - Migrated local `app/db.sqlite3` from `auth_user` to `accounts_user` while preserving all existing user, preference, profile, folder, tag, and photo records and verifying `PRAGMA foreign_key_check`.
+4. **Documentation & Regression Tests (`README.md`, `PLAN.md`, `app/apps/accounts/tests.py`):**
+   - Removed `string email` from the `User` entity in the `README.md` ER diagram.
+   - Added tests in `app/apps/accounts/tests.py` confirming `User` has no `email` field, registration/login/admin work without email, and `createsuperuser` requires no email.
+
+### 3. Rationale & Architecture Decisions (Why It Was Done)
+- **Custom `AbstractBaseUser` + `PermissionsMixin` vs. Docs-Only Edit:** Simply deleting `email` from `README.md` while leaving `auth.User` in place would leave an unused `email` column in the database and cause the ER diagram to drift from the schema. Defining `accounts.User` without `email` aligns the actual SQLite/PostgreSQL schema, Django forms/admin, and ER diagram while keeping full Django password hashing, permissions, sessions, and `UserCreationForm` behavior intact.
+
+
+---
+
+## [2026-12-01] - Visual Overhaul: SVG Logo, Favicon & Sage-Green Dark/Light Theme
+
+### 1. User Directive & Intent Reflection
+- **What the user asked:**
+  - Replace the orange/black `SG` brand badge in the navbar (and auth/settings headers) with the provided `.svg` logo (`#243E36` / `#7CA982`) and set it as the browser `<link rel="icon">` favicon.
+  - Refactor the entire theme in CSS tokens: `#7CA982` primary accent, `#243E36` secondary/deep accent, `#0A100D` dark mode base with a green-tinted elevated surface scale, and `#D6D5C9` light mode base with a warm-neutral surface scale.
+  - Migrate all buttons, active indicators, inputs, lightbox/drawer surfaces, and borders away from leftover orange/gray hex values while maintaining WCAG AA contrast across both Dark and Light modes.
+
+### 2. Actions Taken (What Was Done)
+1. **Branding & Favicon (`app/static/img/logo.svg`, `app/templates/base.html`, `app/templates/gallery/partials/header.html`, `app/templates/accounts/*.html`):**
+   - Added `app/static/img/logo.svg` and wired `<link rel="icon" type="image/svg+xml" href="{% static 'img/logo.svg' %}?v=20261201a">` in `base.html`.
+   - Replaced all `.brand-badge` `SG` elements in `header.html` (navbar and mobile drawer fallback), `settings.html`, `login.html`, `register.html`, and `confirm_delete.html` with `.brand-logo` `<img>` tags rendering `logo.svg`.
+   - Bumped `tokens.css` and `gallery.css` cache-busting query strings in `base.html` to `?v=20261201a`.
+2. **Theme Tokens & CSS Migration (`app/static/css/tokens.css`, `app/static/css/gallery.css`, templates):**
+   - Refactored `tokens.css` with `#0A100D`-derived dark surfaces (`#111A15`, `#15201A`, `#18241E`, `#1D2C24`, `#0E1612`, `#26382F`, `#354D41`), `#D6D5C9`-derived light surfaces (`#C8C7BA`, `#E8E7DD`, `#ECEBE2`, `#F1F0E8`, `#F2F1E9`, `#A6A596`), `#7CA982` solid fill (`--accent-fill`) with `#0A100D` text (`--on-accent`, 7.19:1 contrast), and accessible accent ink/border tokens (`#7CA982` in dark mode, `#243E36` in light mode).
+   - Replaced all hardcoded orange/gray hex colors in `gallery.css` (including the Lightbox, loupe, sliders, info drawer, tag chips, and photo card overlays) with the new `#0A100D` / `#7CA982` / `#243E36` palette, defined `--border-light` and `--danger-fill` for WCAG AA danger buttons, and renamed `.btn-solid-amber` / `.btn-outline-amber` to `.btn-solid-accent` / `.btn-outline-accent` across CSS and templates.
+3. **Verification (`app/apps/accounts/tests.py`):**
+   - Added `test_branding_svg_logo_favicon_and_new_theme_classes` verifying favicon, SVG logo rendering, and removal of old `brand-badge` / `*-amber` classes, and verified WCAG AA contrast ratios via Python luminance checks.
+4. **Refined `#0A100D` Dark Mode Neutral-Obsidian Scale (`app/static/css/tokens.css`, `app/static/css/gallery.css`, `app/templates/base.html`):**
+   - Adjusted elevated dark surfaces (`#121815`, `#171d1a`, `#1b211e`, `#212724`, `#0d1310`, `#272e2a`, `#37403b`) and neutral off-white/gray text tokens (`#f0f2f1`, `#aeb5b1`, `#868e89`) to add neutral luminance offsets from `#0a100d` instead of amplifying green chroma, keeping `#7ca982` / `#243e36` exclusively as clean accents.
+5. **Pure Neutral Gray Surface & Text Scale (`app/static/css/tokens.css`, `app/static/css/gallery.css`, `app/templates/base.html`):**
+   - Switched dark and light backgrounds, navbars, sidebars, cards, inputs, borders, and text tokens to pure neutral grays (Dark: `#121212` canvas, `#1b1b1b` surface, `#222222` card, `#262626` elevated, `#2c2c2c` hover, `#303030` border, `#f3f3f3`/`#b3b3b3`/`#969696` text; Light: `#ebebeb` canvas, `#dfdfdf` surface, `#ffffff` card, `#f5f5f5` hover, `#bdbdbd` border, `#121212`/`#383838`/`#525252` text) while keeping `#7ca982` and `#243e36` green accents unchanged and verifying WCAG 2.1 AA contrast (`>= 4.74:1` on all text/surface pairs).
+6. **Warm Vanilla Light Mode Surfaces (`app/static/css/tokens.css`, `app/templates/base.html`):**
+   - Updated Light Mode whites/light surfaces from stark grays to eye-friendly warm vanilla tones (`#f3efe4` canvas, `#e7e1d2` surface, `#faf7ef` card, `#fbf9f3` elevated, `#f5f1e6` card hover, `#fdfbf6` input, `#c8c0ae` border, `#181614`/`#3c3833`/`#57524a` warm-charcoal text) while keeping Dark Mode pure neutral grays and `#7ca982`/`#243e36` accents intact (`>= 5.47:1` WCAG 2.1 AA contrast across all pairs).
+
+### 3. Rationale & Architecture Decisions (Why It Was Done)
+- **Separating `--accent-fill` (`#7CA982`) from Light Mode `--accent` (`#243E36`):** While `#0A100D` text on solid `#7CA982` buttons achieves 7.19:1 contrast in both modes, `#7CA982` text/borders directly on `#D6D5C9` or `#C8C7BA` light surfaces only reach ~1.6–1.8:1. Using `#243E36` (the logo's deep green) for light-mode outlined buttons, links, focus rings, and active borders preserves the exact brand palette while exceeding 6.7:1 WCAG AA contrast across all surfaces.
+
+
+---
+
+## [2026-12-01] - High-Contrast Selected Folder Row & Light Mode Fill Contrast Fix
+
+### 1. User Directive & Intent Reflection
+- **What the user asked:**
+  - Increase contrast on the currently selected sidebar folder background colour (shown in Light Mode screenshot where the faint sage tint barely differed from the sidebar surface).
+  - Fix low contrast on Light Mode elements using `#6B9971` (and light sage fill `#7CA982`) against white/light backgrounds.
+
+### 2. Actions Taken (What Was Done)
+1. **Replaced Low-Contrast Light Mode Fill Tokens (`app/static/css/tokens.css`):**
+   - Updated Light Mode `--accent-fill` from `#7ca982` to `#243e36`, `--accent-fill-hover` from `#6b9971` to `#192d27`, and `--on-accent` from `#0c0c0c` to `#faf7ef` (achieving `>= 8.86:1` against `#e7e1d2`–`#ffffff` surfaces and `>= 10.79:1` text contrast).
+   - Added `--on-accent-hover-bg`, `--accent-on-dark` (`#7ca982`), and `--active-row-border` (`#7ca982` in Light Mode, `#243e36` in Dark Mode) in both theme blocks, and updated Light Mode `--accent-tint` to `rgba(36, 62, 54, 0.14)`.
+2. **High-Contrast Selected Folder & Sidebar States (`app/static/css/gallery.css`, `app/templates/base.html`):**
+   - Updated `.folder-item.active`, `.sidebar-link.active`, and `.move-folder-option-btn.is-selected` to use `background-color: var(--accent-fill)` and `color: var(--on-accent)` with `--active-row-border`, ensuring child toggle/action buttons, count badges, level-4+ `::before` chevrons, and `:focus-visible` outlines remain high-contrast in both Dark and Light modes.
+   - Switched dark-overlay photo card badges/buttons (`.photo-card-favourite-badge`, `.photo-card-fav-btn`, `.photo-card-select-btn:hover`) to `--accent-on-dark` so they remain crisp over `rgba(18, 18, 18, ...)` overlays in Light Mode.
+   - Bumped `tokens.css` and `gallery.css` cache-busting query strings in `app/templates/base.html` to `?v=20261201e`.
+
+### 3. Rationale & Architecture Decisions (Why It Was Done)
+- **Eliminating `#6B9971` / `#7CA982` Fills on Light Surfaces:** On Light Mode `#faf7ef` / `#f3efe4` / `#e7e1d2` surfaces, `#7CA982` (`2.05–2.67:1`) and `#6B9971` (`2.51–3.27:1`) failed WCAG UI/text contrast. Switching Light Mode `--accent-fill` / `--accent-fill-hover` to the brand's deep green `#243E36` / `#192D27` with `#FAF7EF` text achieves AAA contrast while preserving `#7CA982` strictly for Dark Mode fills and dark-overlay icons (`--accent-on-dark`).
+- **Clear Selected Folder Distinction:** Replacing the faint `--accent-tint` background on `.folder-item.active` (`1.16:1` vs sidebar) with `--accent-fill` (`8.86:1` in Light Mode, `6.44:1` in Dark Mode) makes the active folder immediately identifiable across both themes.
+
+
+---
+
+## [2026-12-01] - Theme-Aware Lightbox Viewer & Info Drawer
+
+### 1. User Directive & Intent Reflection
+- **What the user asked:**
+  - Update the Lightbox image viewer and its info drawer so that when Light Mode is enabled, the viewer uses the Light Mode colour scheme instead of remaining stuck in hardcoded dark colors.
+
+### 2. Actions Taken (What Was Done)
+1. **Added Lightbox & Status Tint Tokens (`app/static/css/tokens.css`):**
+   - Defined `--lightbox-backdrop`, `--lightbox-bar-bg`, `--lightbox-nav-bg`, `--lightbox-nav-hover-bg`, `--lightbox-nav-border`, `--lightbox-slider-track`, `--lightbox-img-shadow`, `--lightbox-loupe-shadow`, `--lightbox-drawer-shadow`, `--danger-tint`, `--danger-border`, and `--success-tint` for both Dark Mode and Light Mode (preserving Dark Mode appearance unchanged while theming Light Mode in `#f3efe4`/`#e7e1d2`/`#faf7ef`/`#243e36`/`#181614`).
+2. **Migrated Lightbox & Drawer CSS to Theme Variables (`app/static/css/gallery.css`, `app/templates/base.html`):**
+   - Replaced all hardcoded dark-mode hex and rgba values across `.lightbox-modal`, `.lightbox-close-btn`, `.lightbox-nav-btn`, `.lightbox-main-img`, `.loupe-lens`, `.lightbox-bottom-bar`, `.control-label`, `.control-readout`, `.range-slider`, `.lightbox-btn`, `.lightbox-status-msg`, `.lightbox-sub-bar`, `.lightbox-filename`, `.lightbox-action-btn`, `.lightbox-info-drawer`, `.drawer-header`, `.metadata-key`, `.metadata-val`, `.tag-chip`, and `.tag-remove-btn` with CSS custom properties.
+   - Bumped `tokens.css` and `gallery.css` cache-busting query strings in `app/templates/base.html` to `?v=20261201f`.
+
+### 3. Rationale & Architecture Decisions (Why It Was Done)
+- **Tokenized Theme Parity:** Migrating the Lightbox and its info drawer from hardcoded `#1b1b1b`/`#f3f3f3`/`#7ca982` values to `tokens.css` variables keeps Dark Mode visually identical while ensuring Light Mode automatically inherits warm-vanilla surfaces and deep-green/charcoal WCAG AA contrast across every control, slider, tag chip, and status message.

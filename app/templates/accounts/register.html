@@ -7,7 +7,7 @@
 <div class="auth-page">
   <div class="auth-card">
     <div class="auth-header">
-      <div class="brand-badge">SG</div>
+      <img src="{% static 'img/logo.svg' %}" alt="Sane Gallery" class="brand-logo auth-logo">
       <h1 class="auth-title">Create Account</h1>
       <p class="auth-subtitle">Get started with your studio gallery</p>
     </div>
@@ -39,7 +39,7 @@
         </div>
       {% endfor %}
 
-      <button type="submit" class="btn-solid-amber" style="width: 100%; justify-content: center; height: 38px; font-size: 12px; margin-top: 10px;">
+      <button type="submit" class="btn-solid-accent" style="width: 100%; justify-content: center; height: 38px; font-size: 12px; margin-top: 10px;">
         CREATE ACCOUNT
       </button>
     </form>

@@ -9,7 +9,7 @@
 <div class="settings-page">
   <header class="top-header">
     <div class="header-left">
-      <div class="brand-badge">SG</div>
+      <img src="{% static 'img/logo.svg' %}" alt="Sane Gallery" class="brand-logo">
       <a href="{% url 'gallery:index' %}" class="brand-title">SANE GALLERY</a>
       <span class="brand-subtitle">ACCOUNT SETTINGS</span>
     </div>
@@ -95,7 +95,7 @@
             </div>
 
             <div class="settings-card-actions">
-              <button type="submit" class="btn-solid-amber">
+              <button type="submit" class="btn-solid-accent">
                 {% if profile and profile.profile_picture %}REPLACE PICTURE{% else %}UPLOAD PICTURE{% endif %}
               </button>
             </div>
@@ -136,7 +136,7 @@
             </div>
 
             <div class="settings-card-actions">
-              <button type="submit" class="btn-solid-amber">UPDATE USERNAME</button>
+              <button type="submit" class="btn-solid-accent">UPDATE USERNAME</button>
             </div>
           </form>
         </section>
@@ -171,7 +171,7 @@
             {% endfor %}
 
             <div class="settings-card-actions">
-              <button type="submit" class="btn-solid-amber">UPDATE PASSWORD</button>
+              <button type="submit" class="btn-solid-accent">UPDATE PASSWORD</button>
             </div>
           </form>
         </section>

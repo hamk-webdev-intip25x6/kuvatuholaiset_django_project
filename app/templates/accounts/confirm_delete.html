@@ -9,7 +9,7 @@
 <div class="auth-page">
   <div class="auth-card settings-card-danger" style="max-width: 480px;">
     <div class="auth-header">
-      <div class="brand-badge">SG</div>
+      <img src="{% static 'img/logo.svg' %}" alt="Sane Gallery" class="brand-logo auth-logo">
       <h1 class="auth-title">Confirm Account Deletion</h1>
       <p class="auth-subtitle">
         This will permanently delete account <strong>{{ request.user.username }}</strong> and all folders, photos, tags, and profile data. This cannot be undone.
