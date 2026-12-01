@@ -1,0 +1,925 @@
+# Sane Gallery translation catalog
+msgid ""
+msgstr ""
+"Project-Id-Version: Sane Gallery\n"
+"Report-Msgid-Bugs-To: \n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Language: fi\n"
+"Plural-Forms: nplurals=2; plural=(n != 1);\n"
+
+msgid "%(username)s profile picture"
+msgstr "Käyttäjän %(username)s profiilikuva"
+
+msgid "0 SELECTED"
+msgstr "0 VALITTU"
+
+msgid "A folder cannot be its own parent."
+msgstr "Kansio ei voi olla itsensä yläkansio."
+
+msgid "A folder with this name already exists in the selected parent folder."
+msgstr "Tämänniminen kansio on jo olemassa valitussa yläkansiossa."
+
+msgid "A user with that username already exists."
+msgstr "Tällä käyttäjänimellä on jo käyttäjä."
+
+msgid "ACCOUNT SETTINGS"
+msgstr "TILIN ASETUKSET"
+
+msgid "ADD"
+msgstr "LISÄÄ"
+
+msgid "ADD CHILD FOLDER"
+msgstr "LISÄÄ ALAKANSIO"
+
+msgid "ADD FOLDER"
+msgstr "LISÄÄ KANSIO"
+
+msgid "ALL"
+msgstr "KAIKKI"
+
+msgid "ALL MEDIA"
+msgstr "KAIKKI MEDIA"
+
+msgid "ASCENDING"
+msgstr "NOUSEVA"
+
+msgid "Account Settings"
+msgstr "Tilin asetukset"
+
+msgid "Account Settings — Sane Gallery"
+msgstr "Tilin asetukset — Sane Gallery"
+
+msgid "Account deletion could not be confirmed. Please correct the errors below."
+msgstr "Tilin poistoa ei voitu vahvistaa. Korjaa alla olevat virheet."
+
+msgid "Actions for %(name)s"
+msgstr "Toiminnot kansiolle %(name)s"
+
+msgid "Add a description..."
+msgstr "Lisää kuvaus..."
+
+msgid "Add child folder"
+msgstr "Lisää alakansio"
+
+msgid "Add tags separated by comma..."
+msgstr "Lisää tunnisteita pilkulla erotettuna..."
+
+msgid "Add to favourites"
+msgstr "Lisää suosikkeihin"
+
+msgid "All Media — Sane Gallery"
+msgstr "Kaikki media — Sane Gallery"
+
+msgid "All image_ids must be positive integers."
+msgstr "Kaikkien image_ids-tunnisteiden on oltava positiivisia kokonaislukuja."
+
+msgid "Already have an account?"
+msgstr "Onko sinulla jo tili?"
+
+msgid "Apply"
+msgstr "Käytä"
+
+msgid "BACK TO GALLERY"
+msgstr "TAKAISIN GALLERIAAN"
+
+msgid "Breadcrumb"
+msgstr "Murupolku"
+
+msgid "CANCEL"
+msgstr "PERUUTA"
+
+msgid "CHANGE PASSWORD"
+msgstr "VAIHDA SALASANA"
+
+msgid "CHANGE USERNAME"
+msgstr "VAIHDA KÄYTTÄJÄNIMI"
+
+msgid "CHILD FOLDER NAME"
+msgstr "ALAKANSION NIMI"
+
+msgid "CHOOSE A FOLDER"
+msgstr "VALITSE KANSIO"
+
+msgid "CLEAR ALL"
+msgstr "TYHJENNÄ VALINTA"
+
+msgid "CLEAR SEARCH"
+msgstr "TYHJENNÄ HAKU"
+
+msgid "CREATE ACCOUNT"
+msgstr "LUO TILI"
+
+msgid "CREATE FOLDER"
+msgstr "LUO KANSIO"
+
+msgid "CREATE NEW FOLDER"
+msgstr "LUO UUSI KANSIO"
+
+msgid "CURRENT"
+msgstr "NYKYINEN"
+
+msgid "CURRENT PASSWORD"
+msgstr "NYKYINEN SALASANA"
+
+msgid "Circular folder ancestry is not allowed."
+msgstr "Kehämäinen kansiorakenne ei ole sallittu."
+
+msgid "Clear search"
+msgstr "Tyhjennä haku"
+
+msgid "Click to browse or drag and drop images here"
+msgstr "Valitse kuvat napsauttamalla tai vedä ja pudota ne tähän"
+
+msgid "Close"
+msgstr "Sulje"
+
+msgid "Close menu"
+msgstr "Sulje valikko"
+
+msgid "Close viewer"
+msgstr "Sulje katselin"
+
+msgid "Close viewer (Esc)"
+msgstr "Sulje katselin (Esc)"
+
+msgid "Confirm Account Deletion"
+msgstr "Vahvista tilin poisto"
+
+msgid "Confirm Account Deletion — Sane Gallery"
+msgstr "Vahvista tilin poisto — Sane Gallery"
+
+msgid "Confirmation username does not match your account username."
+msgstr "Vahvistettu käyttäjänimi ei vastaa tilisi käyttäjänimeä."
+
+msgid "Content-Type must be application/json."
+msgstr "Content-Type-otsikon on oltava application/json."
+
+msgid "Corrupt or invalid GIF file '%(filename)s': %(error)s"
+msgstr "Vioittunut tai virheellinen GIF-tiedosto '%(filename)s': %(error)s"
+
+msgid "Corrupt or invalid image file '%(filename)s': %(error)s"
+msgstr "Vioittunut tai virheellinen kuvatiedosto '%(filename)s': %(error)s"
+
+msgid "Corrupt or malformed GIF frames in '%(filename)s': %(error)s"
+msgstr "Vioittuneet tai virheelliset GIF-kehykset tiedostossa '%(filename)s': %(error)s"
+
+msgid "Could not change password. Please correct the errors below."
+msgstr "Salasanaa ei voitu vaihtaa. Korjaa alla olevat virheet."
+
+msgid "Could not process the uploaded image file."
+msgstr "Ladattua kuvatiedostoa ei voitu käsitellä."
+
+msgid "Could not update profile picture. Please check the errors below."
+msgstr "Profiilikuvaa ei voitu päivittää. Tarkista alla olevat virheet."
+
+msgid "Could not update username. Please check the errors below."
+msgstr "Käyttäjänimeä ei voitu päivittää. Tarkista alla olevat virheet."
+
+msgid "Create Account"
+msgstr "Luo tili"
+
+msgid "Create New Folder"
+msgstr "Luo uusi kansio"
+
+msgid "Current password is incorrect."
+msgstr "Nykyinen salasana on virheellinen."
+
+msgid "Current username: <strong>%(username)s</strong>"
+msgstr "Nykyinen käyttäjänimi: <strong>%(username)s</strong>"
+
+msgid "DATE ADDED"
+msgstr "LISÄYSPÄIVÄ"
+
+msgid "DATE CREATED"
+msgstr "LUONTIPÄIVÄ"
+
+msgid "DATE MODIFIED"
+msgstr "MUOKKAUSPÄIVÄ"
+
+msgid "DELETE"
+msgstr "POISTA"
+
+msgid "DELETE ACCOUNT"
+msgstr "POISTA TILI"
+
+msgid "DELETE ACCOUNT..."
+msgstr "POISTA TILI..."
+
+msgid "DELETE FOLDER"
+msgstr "POISTA KANSIO"
+
+msgid "DELETE SELECTED"
+msgstr "POISTA VALITUT"
+
+msgid "DELETE SELECTED PHOTOS"
+msgstr "POISTA VALITUT KUVAT"
+
+msgid "DESCENDING"
+msgstr "LASKEVA"
+
+msgid "DESCRIPTION"
+msgstr "KUVAUS"
+
+msgid "DESTINATION FOLDER"
+msgstr "KOHDEKANSIO"
+
+msgid "DESTINATION:"
+msgstr "KOHDE:"
+
+msgid "DIMENSIONS"
+msgstr "MITAT"
+
+msgid "Dark"
+msgstr "Tumma"
+
+msgid "Default Folder (Will be created)"
+msgstr "Oletuskansio (luodaan)"
+
+msgid "Delete"
+msgstr "Poista"
+
+msgid "Delete photo"
+msgstr "Poista kuva"
+
+msgid "Deleted %(filename)s."
+msgstr "Poistettiin %(filename)s."
+
+msgid "Designates whether the user can log into this admin site."
+msgstr "Määrittää, voiko käyttäjä kirjautua hallintasivustolle."
+
+msgid "Designates whether this user should be treated as active. Unselect this instead of deleting accounts."
+msgstr "Määrittää, onko käyttäjä aktiivinen. Poista valinta tilin poistamisen sijaan."
+
+msgid "Destination folder not found."
+msgstr "Kohdekansiota ei löytynyt."
+
+msgid "Destination folders"
+msgstr "Kohdekansiot"
+
+msgid "Don't have an account?"
+msgstr "Eikö sinulla ole vielä tiliä?"
+
+msgid "Download original file"
+msgstr "Lataa alkuperäinen tiedosto"
+
+msgid "Empty GIF file '%(filename)s'."
+msgstr "Tyhjä GIF-tiedosto '%(filename)s'."
+
+msgid "English"
+msgstr "Englanti"
+
+msgid "Enter your current password"
+msgstr "Syötä nykyinen salasanasi"
+
+msgid "Expand or collapse subfolders"
+msgstr "Laajenna tai supista alikansiot"
+
+msgid "FAVOURITES"
+msgstr "SUOSIKIT"
+
+msgid "FILE SIZE"
+msgstr "TIEDOSTOKOKO"
+
+msgid "FOLDER"
+msgstr "KANSIO"
+
+msgid "FOLDER NAME"
+msgstr "KANSION NIMI"
+
+msgid "FOLDERS"
+msgstr "KANSIOT"
+
+msgid "FORMAT"
+msgstr "MUOTO"
+
+msgid "Failed to decode RAW file '%(filename)s': %(error)s"
+msgstr "RAW-tiedoston '%(filename)s' purku epäonnistui: %(error)s"
+
+msgid "Finnish"
+msgstr "Suomi"
+
+msgid "Folder '%(name)s' already exists."
+msgstr "Kansio '%(name)s' on jo olemassa."
+
+msgid "Folder '%(name)s' created."
+msgstr "Kansio '%(name)s' luotu."
+
+msgid "Folder '%(name)s' deleted."
+msgstr "Kansio '%(name)s' poistettu."
+
+msgid "Folder '%(name)s' is not empty (%(subfolders)s, %(photos)s). Confirm recursive deletion to delete it and all its contents."
+msgstr "Kansio '%(name)s' ei ole tyhjä (%(subfolders)s, %(photos)s). Vahvista rekursiivinen poisto poistaaksesi kansion ja kaiken sen sisällön."
+
+msgid "Folder '%(name)s' updated."
+msgstr "Kansio '%(name)s' päivitetty."
+
+msgid "Folder name cannot be a filesystem path or contain path separators."
+msgstr "Kansion nimi ei voi olla tiedostopolku eikä sisältää polkuerottimia."
+
+msgid "Folder name cannot be empty."
+msgstr "Kansion nimi ei voi olla tyhjä."
+
+msgid "Folder name cannot exceed 255 characters."
+msgstr "Kansion nimi saa olla enintään 255 merkkiä pitkä."
+
+msgid "Folder name..."
+msgstr "Kansion nimi..."
+
+msgid "Folder not found."
+msgstr "Kansiota ei löytynyt."
+
+msgid "Folders"
+msgstr "Kansiot"
+
+msgid "GIF '%(filename)s' contains no decodable frames."
+msgstr "GIF '%(filename)s' ei sisällä purettavia kehyksiä."
+
+msgid "GIF '%(filename)s' exceeds the maximum allowed frame count (%(max_frames)d)."
+msgstr "GIF '%(filename)s' ylittää sallitun kehysmäärän enimmäisrajan (%(max_frames)d)."
+
+msgid "GIF '%(filename)s' exceeds the maximum total decoded pixel budget."
+msgstr "GIF '%(filename)s' ylittää purettujen pikselien enimmäisbudjetin."
+
+msgid "GIF dimensions (%(width)dx%(height)d) exceed the maximum allowed %(max_dim)dx%(max_dim)d."
+msgstr "GIF-mitat (%(width)dx%(height)d) ylittävät sallitun enimmäiskoon %(max_dim)dx%(max_dim)d."
+
+msgid "GIF file '%(filename)s' exceeds the maximum allowed size (%(max_mb)d MB)."
+msgstr "GIF-tiedosto '%(filename)s' ylittää sallitun enimmäiskoon (%(max_mb)d Mt)."
+
+msgid "Get started with your studio gallery"
+msgstr "Aloita oman kuvagalleriasi käyttö"
+
+msgid "I understand this permanently deletes my account and all uploaded media."
+msgstr "Ymmärrän, että tämä poistaa pysyvästi tilini ja kaiken lähetetyn median."
+
+msgid "IN %(parent_name)s"
+msgstr "KANSIOSSA %(parent_name)s"
+
+msgid "Image Browser"
+msgstr "Kuvaselain"
+
+msgid "Image Lightbox Viewer"
+msgstr "Kuvan Lightbox-katselin"
+
+msgid "Image files to upload"
+msgstr "Lähetettävät kuvatiedostot"
+
+msgid "Invalid %(format)s content in '%(filename)s'."
+msgstr "Virheellinen %(format)s-sisältö tiedostossa '%(filename)s'."
+
+msgid "Invalid GIF content in '%(filename)s': detected format '%(detected)s'."
+msgstr "Virheellinen GIF-sisältö tiedostossa '%(filename)s': havaittu muoto '%(detected)s'."
+
+msgid "Invalid JSON payload."
+msgstr "Virheellinen JSON-tietosisältö."
+
+msgid "Invalid folder hierarchy or name."
+msgstr "Virheellinen kansiorakenne tai nimi."
+
+msgid "Invalid or corrupted image file."
+msgstr "Virheellinen tai vioittunut kuvatiedosto."
+
+msgid "Invalid theme preference."
+msgstr "Virheellinen teema-asetus."
+
+msgid "Invalid username or password. Please try again."
+msgstr "Virheellinen käyttäjänimi tai salasana. Yritä uudelleen."
+
+msgid "JSON body must be an object."
+msgstr "JSON-rungon on oltava olio."
+
+msgid "LIBRARY"
+msgstr "KIRJASTO"
+
+msgid "LOAD FULL-RESOLUTION"
+msgstr "LATAA TÄYSI RESOLUUTIO"
+
+msgid "LOGOFF"
+msgstr "KIRJAUDU ULOS"
+
+msgid "LOGOUT"
+msgstr "KIRJAUDU ULOS"
+
+msgid "LOUPE"
+msgstr "SUURENNUSLASI"
+
+msgid "Language"
+msgstr "Kieli"
+
+msgid "Light"
+msgstr "Vaalea"
+
+msgid "Load full-resolution image"
+msgstr "Lataa täyden resoluution kuva"
+
+msgid "Logged In"
+msgstr "Kirjautunut"
+
+msgid "Login — Sane Gallery"
+msgstr "Kirjaudu — Sane Gallery"
+
+msgid "Loupe magnification factor"
+msgstr "Suurennuslasin suurennoskerroin"
+
+msgid "MATCHING FOLDERS"
+msgstr "VASTAAVAT KANSIOT"
+
+msgid "MATCHING MEDIA"
+msgstr "VASTAAVA MEDIA"
+
+msgid "METADATA DATE"
+msgstr "METATIEDON PÄIVÄ"
+
+msgid "MOVE"
+msgstr "SIIRRÄ"
+
+msgid "MOVE SELECTED"
+msgstr "SIIRRÄ VALITUT"
+
+msgid "MOVE SELECTED PHOTOS"
+msgstr "SIIRRÄ VALITUT KUVAT"
+
+msgid "Matching folders"
+msgstr "Vastaavat kansiot"
+
+msgid "Maximum folder nesting depth (%(max_depth)d) exceeded."
+msgstr "Kansioiden enimmäissyvyys (%(max_depth)d) ylitetty."
+
+msgid "Media file not found or permission denied."
+msgstr "Mediatiedostoa ei löytynyt tai käyttöoikeus puuttuu."
+
+msgid "Media filter tabs"
+msgstr "Median suodatusvälilehdet"
+
+msgid "Mobile Navigation Menu"
+msgstr "Mobiilinavigaatiovalikko"
+
+msgid "NAME"
+msgstr "NIMI"
+
+msgid "NEW FOLDER"
+msgstr "UUSI KANSIO"
+
+msgid "NEW USERNAME"
+msgstr "UUSI KÄYTTÄJÄNIMI"
+
+msgid "NEXT"
+msgstr "SEURAAVA"
+
+msgid "NO MATCHING RESULTS"
+msgstr "EI VASTAAVIA TULOKSIA"
+
+msgid "NO MEDIA FOUND"
+msgstr "MEDIAA EI LÖYTYNYT"
+
+msgid "NO PHOTOS IN THIS FOLDER"
+msgstr "EI KUVIA TÄSSÄ KANSIOSSA"
+
+msgid "New Folder"
+msgstr "Uusi kansio"
+
+msgid "New tag..."
+msgstr "Uusi tunniste..."
+
+msgid "New username"
+msgstr "Uusi käyttäjänimi"
+
+msgid "New username must be different from your current username."
+msgstr "Uuden käyttäjänimen on erottava nykyisestä käyttäjänimestäsi."
+
+msgid "Next page"
+msgstr "Seuraava sivu"
+
+msgid "Next photo"
+msgstr "Seuraava kuva"
+
+msgid "Next photo (Right Arrow)"
+msgstr "Seuraava kuva (oikea nuoli)"
+
+msgid "No files provided for upload."
+msgstr "Lähetettäviä tiedostoja ei annettu."
+
+msgid "No folders available. Create a folder first."
+msgstr "Kansioita ei ole saatavilla. Luo ensin kansio."
+
+msgid "No folders or media matched \"%(query)s\" in this scope."
+msgstr "Yksikään kansio tai media ei vastannut hakua \"%(query)s\" tällä rajauksella."
+
+msgid "No folders yet. Click \"NEW FOLDER\" above to create one."
+msgstr "Ei kansioita vielä. Luo kansio napsauttamalla yllä \"UUSI KANSIO\"."
+
+msgid "No profile picture"
+msgstr "Ei profiilikuvaa"
+
+msgid "No profile picture is currently set."
+msgstr "Profiilikuvaa ei ole tällä hetkellä asetettu."
+
+msgid "None"
+msgstr "Ei mitään"
+
+msgid "None (Top-level folder)"
+msgstr "Ei mitään (pääkansio)"
+
+msgid "None selected"
+msgstr "Ei valittu"
+
+msgid "One or more selected photos were not found."
+msgstr "Yhtä tai useampaa valittua kuvaa ei löytynyt."
+
+msgid "Open Navigation Menu"
+msgstr "Avaa navigaatiovalikko"
+
+msgid "Open actions for %(name)s"
+msgstr "Avaa toiminnot kansiolle %(name)s"
+
+msgid "Original file not found on disk."
+msgstr "Alkuperäistä tiedostoa ei löytynyt levyltä."
+
+msgid "PARENT FOLDER (OPTIONAL)"
+msgstr "YLÄKANSIO (VALINNAINEN)"
+
+msgid "PARENT FOLDER:"
+msgstr "YLÄKANSIO:"
+
+msgid "PERMANENTLY DELETE ACCOUNT"
+msgstr "POISTA TILI PYSYVÄSTI"
+
+msgid "PHOTO DETAILS"
+msgstr "KUVAN TIEDOT"
+
+msgid "PREV"
+msgstr "EDELLINEN"
+
+msgid "PROFILE PICTURE"
+msgstr "PROFIILIKUVA"
+
+msgid "Page %(page)s"
+msgstr "Sivu %(page)s"
+
+msgid "Pagination"
+msgstr "Sivutus"
+
+msgid "Parent and child folders must belong to the same user."
+msgstr "Ylä- ja alakansion on kuuluttava samalle käyttäjälle."
+
+msgid "Password"
+msgstr "Salasana"
+
+msgid "Permanently delete your account and all uploaded photos, folders, tags, preferences, and profile picture. This action is irreversible and requires a separate confirmation step with your current password."
+msgstr "Poista tilisi ja kaikki lähetetyt kuvat, kansiot, tunnisteet, asetukset sekä profiilikuvasi pysyvästi. Tätä toimintoa ei voi kumota, ja se vaatii erillisen vahvistuksen nykyisellä salasanallasi."
+
+msgid "Photo Info & Tags (I)"
+msgstr "Kuvan tiedot ja tunnisteet (I)"
+
+msgid "Please correct the errors below."
+msgstr "Korjaa alla olevat virheet."
+
+msgid "Please provide a valid folder name."
+msgstr "Anna kelvollinen kansion nimi."
+
+msgid "Please select an image file to upload."
+msgstr "Valitse lähetettävä kuvatiedosto."
+
+msgid "Previous page"
+msgstr "Edellinen sivu"
+
+msgid "Previous photo"
+msgstr "Edellinen kuva"
+
+msgid "Previous photo (Left Arrow)"
+msgstr "Edellinen kuva (vasen nuoli)"
+
+msgid "Profile picture dimensions must not exceed %(max_w)dx%(max_h)d pixels."
+msgstr "Profiilikuvan mitat eivät saa ylittää kokoa %(max_w)dx%(max_h)d pikseliä."
+
+msgid "Profile picture must be 5 MB or smaller."
+msgstr "Profiilikuvan on oltava enintään 5 Mt."
+
+msgid "Profile picture must be at least %(min_w)dx%(min_h)d pixels."
+msgstr "Profiilikuvan on oltava vähintään %(min_w)dx%(min_h)d pikseliä."
+
+msgid "REMOVE PICTURE"
+msgstr "POISTA KUVA"
+
+msgid "RENAME"
+msgstr "NIMEÄ UUDELLEEN"
+
+msgid "RENAME FOLDER"
+msgstr "NIMEÄ KANSIO UUDELLEEN"
+
+msgid "REPLACE PICTURE"
+msgstr "VAIHDA KUVA"
+
+msgid "RESET"
+msgstr "NOLLAA"
+
+msgid "Register — Sane Gallery"
+msgstr "Rekisteröidy — Sane Gallery"
+
+msgid "Remove from favourites"
+msgstr "Poista suosikeista"
+
+msgid "Rename"
+msgstr "Nimeä uudelleen"
+
+msgid "Required. 150 characters or fewer. Letters, digits and @/./+/-/_ only."
+msgstr "Pakollinen. Enintään 150 merkkiä. Vain kirjaimet, numerot ja @/./+/-/_-merkit."
+
+msgid "Reset View & Transforms"
+msgstr "Nollaa näkymä ja muunnokset"
+
+msgid "Rotate Clockwise (+90°)"
+msgstr "Kierrä myötäpäivään (+90°)"
+
+msgid "Rotate Counter-Clockwise (-90°)"
+msgstr "Kierrä vastapäivään (-90°)"
+
+msgid "SAVE DESCRIPTION"
+msgstr "TALLENNA KUVAUS"
+
+msgid "SEARCH MEDIA & FOLDERS"
+msgstr "HAE MEDIAA JA KANSIOITA"
+
+msgid "SEARCH RESULTS"
+msgstr "HAKUTULOKSET"
+
+msgid "SELECT"
+msgstr "VALITSE"
+
+msgid "SELECT ALL"
+msgstr "VALITSE KAIKKI"
+
+msgid "SELECT IMAGE"
+msgstr "VALITSE KUVA"
+
+msgid "SIGN IN"
+msgstr "KIRJAUDU SISÄÄN"
+
+msgid "SIZE"
+msgstr "KOKO"
+
+msgid "SUBFOLDERS"
+msgstr "ALAKANSIOT"
+
+msgid "SWITCH THEME"
+msgstr "VAIHDA TEEMA"
+
+msgid "Sane Gallery"
+msgstr "Sane Gallery"
+
+msgid "Search"
+msgstr "Hae"
+
+msgid "Search folders and media by name, description or tag"
+msgstr "Hae kansioita ja mediaa nimen, kuvauksen tai tunnisteen perusteella"
+
+msgid "Search scope"
+msgstr "Haun rajaus"
+
+msgid "Select %(filename)s"
+msgstr "Valitse %(filename)s"
+
+msgid "Select a folder in the sidebar to inspect its media."
+msgstr "Valitse kansio sivupalkista tarkastellaksesi sen mediaa."
+
+msgid "Selected parent folder does not exist."
+msgstr "Valittua yläkansiota ei ole olemassa."
+
+msgid "Selected parent folder must be saved first."
+msgstr "Valittu yläkansio on tallennettava ensin."
+
+msgid "Showing %(limit)s of %(total)s folders."
+msgstr "Näytetään %(limit)s / %(total)s kansiota."
+
+msgid "Sign In"
+msgstr "Kirjaudu sisään"
+
+msgid "Sign Out"
+msgstr "Kirjaudu ulos"
+
+msgid "Sign in to your private photo workspace"
+msgstr "Kirjaudu yksityiseen kuvatyötilaasi"
+
+msgid "Signed in as <strong>%(username)s</strong>"
+msgstr "Kirjautuneena käyttäjänä <strong>%(username)s</strong>"
+
+msgid "Sort Options"
+msgstr "Lajitteluasetukset"
+
+msgid "Subfolders"
+msgstr "Alakansiot"
+
+msgid "Superuser must have is_staff=True."
+msgstr "Pääkäyttäjällä on oltava is_staff=True."
+
+msgid "Superuser must have is_superuser=True."
+msgstr "Pääkäyttäjällä on oltava is_superuser=True."
+
+msgid "Supports JPEG, PNG, GIF, and camera RAW (.CR2, .NEF, .ARW, .DNG, .ORF, .RW2, .RAF)"
+msgstr "Tukee JPEG-, PNG-, GIF- ja kameran RAW-muotoja (.CR2, .NEF, .ARW, .DNG, .ORF, .RW2, .RAF)"
+
+msgid "Swedish"
+msgstr "Ruotsi"
+
+msgid "TAGS"
+msgstr "TUNNISTEET"
+
+msgid "THIS FOLDER & SUBFOLDERS"
+msgstr "TÄMÄ KANSIO JA ALAKANSIOT"
+
+msgid "THIS FOLDER ONLY"
+msgstr "VAIN TÄMÄ KANSIO"
+
+msgid "TYPE \"%(username)s\" TO CONFIRM"
+msgstr "KIRJOITA \"%(username)s\" VAHVISTAAKSESI"
+
+msgid "The given username must be set"
+msgstr "Käyttäjänimi on asetettava"
+
+msgid "This username is already taken."
+msgstr "Tämä käyttäjänimi on jo varattu."
+
+msgid "This will permanently delete account <strong>%(username)s</strong> and all folders, photos, tags, and profile data. This cannot be undone."
+msgstr "Tämä poistaa pysyvästi tilin <strong>%(username)s</strong> sekä kaikki kansiot, kuvat, tunnisteet ja profiilitiedot. Tätä ei voi kumota."
+
+msgid "Toggle %(name)s subfolders"
+msgstr "Näytä tai piilota kansion %(name)s alikansiot"
+
+msgid "Toggle Favourite (F)"
+msgstr "Vaihda suosikki (F)"
+
+msgid "Toggle Light/Dark Theme"
+msgstr "Vaihda vaalea/tumma teema"
+
+msgid "Toggle Sidebar"
+msgstr "Näytä tai piilota sivupalkki"
+
+msgid "Toggle Theme"
+msgstr "Vaihda teema"
+
+msgid "Too many failed deletion attempts. Please wait a few minutes before trying again."
+msgstr "Liian monta epäonnistunutta poistoyritystä. Odota muutama minuutti ennen uutta yritystä."
+
+msgid "Too many failed password attempts. Please wait a few minutes before trying again."
+msgstr "Liian monta epäonnistunutta salasanayritystä. Odota muutama minuutti ennen uutta yritystä."
+
+msgid "Too many profile picture upload attempts. Please wait a few minutes and try again."
+msgstr "Liian monta profiilikuvan lähetysyritystä. Odota muutama minuutti ja yritä uudelleen."
+
+msgid "Too many username change attempts. Please wait a few minutes and try again."
+msgstr "Liian monta käyttäjänimen vaihtoyritystä. Odota muutama minuutti ja yritä uudelleen."
+
+msgid "Type your username to confirm"
+msgstr "Kirjoita käyttäjänimesi vahvistaaksesi"
+
+msgid "UPDATE PASSWORD"
+msgstr "PÄIVITÄ SALASANA"
+
+msgid "UPDATE USERNAME"
+msgstr "PÄIVITÄ KÄYTTÄJÄNIMI"
+
+msgid "UPLOAD"
+msgstr "LÄHETÄ"
+
+msgid "UPLOAD FILES"
+msgstr "LÄHETÄ TIEDOSTOT"
+
+msgid "UPLOAD MEDIA"
+msgstr "LÄHETÄ MEDIAA"
+
+msgid "UPLOAD PHOTOS"
+msgstr "LÄHETÄ KUVIA"
+
+msgid "UPLOAD PICTURE"
+msgstr "LÄHETÄ KUVA"
+
+msgid "Uncategorized"
+msgstr "Luokittelematon"
+
+msgid "Unknown"
+msgstr "Tuntematon"
+
+msgid "Unsupported file format '%(ext)s'. Allowed formats: JPEG, PNG, GIF, RAW (.cr2, .nef, .arw, .dng, .orf, .rw2, .raf)"
+msgstr "Tiedostomuotoa '%(ext)s' ei tueta. Sallitut muodot: JPEG, PNG, GIF, RAW (.cr2, .nef, .arw, .dng, .orf, .rw2, .raf)"
+
+msgid "Unsupported image content. Allowed formats: JPEG, PNG, WEBP."
+msgstr "Kuvan sisältömuotoa ei tueta. Sallitut muodot: JPEG, PNG, WEBP."
+
+msgid "Unsupported image extension. Allowed formats: JPEG, PNG, WEBP."
+msgstr "Kuvan tiedostopäätettä ei tueta. Sallitut muodot: JPEG, PNG, WEBP."
+
+msgid "Upload some JPEG, PNG, GIF, or camera RAW images to get started."
+msgstr "Aloita lähettämällä JPEG-, PNG-, GIF- tai kameran RAW-kuvia."
+
+msgid "Upload, replace, or remove your avatar. Allowed: JPEG, PNG, WEBP (32×32 to 4096×4096 px, max 5 MB)."
+msgstr "Lähetä, vaihda tai poista profiilikuvasi. Sallitut: JPEG, PNG, WEBP (32×32 – 4096×4096 px, enintään 5 Mt)."
+
+msgid "Uploaded file is empty."
+msgstr "Lähetetty tiedosto on tyhjä."
+
+msgid "Username"
+msgstr "Käyttäjänimi"
+
+msgid "Username cannot be empty."
+msgstr "Käyttäjänimi ei voi olla tyhjä."
+
+msgid "View photo %(filename)s"
+msgstr "Näytä kuva %(filename)s"
+
+msgid "Welcome to Sane Gallery, %(username)s!"
+msgstr "Tervetuloa Sane Galleryyn, %(username)s!"
+
+msgid "You will remain signed in after updating your password."
+msgstr "Pysyt kirjautuneena salasanan päivittämisen jälkeen."
+
+msgid "Your account and all associated data have been permanently deleted."
+msgstr "Tilisi ja kaikki siihen liittyvät tiedot on poistettu pysyvästi."
+
+msgid "Your gallery library is empty. Create a folder and upload photos to inspect your media."
+msgstr "Galleriakirjastosi on tyhjä. Luo kansio ja lähetä kuvia tarkastellaksesi mediaasi."
+
+msgid "Your password has been changed successfully."
+msgstr "Salasanasi on vaihdettu."
+
+msgid "Your profile picture has been removed."
+msgstr "Profiilikuvasi on poistettu."
+
+msgid "Your profile picture has been updated."
+msgstr "Profiilikuvasi on päivitetty."
+
+msgid "Your username"
+msgstr "Käyttäjänimesi"
+
+msgid "Your username has been updated to '%(username)s'."
+msgstr "Käyttäjänimesi on päivitetty muotoon '%(username)s'."
+
+msgid "ZOOM"
+msgstr "ZOOM"
+
+msgid "Zoom factor"
+msgstr "Zoomauskerroin"
+
+msgid "active"
+msgstr "aktiivinen"
+
+msgid "date joined"
+msgstr "liittymispäivä"
+
+msgid "destination_folder_id must be a positive integer."
+msgstr "destination_folder_id-tunnisteen on oltava positiivinen kokonaisluku."
+
+msgid "e.g. Raw, Edits, Favorites"
+msgstr "esim. Raw, Muokkaukset, Suosikit"
+
+msgid "e.g. Trips, Summer2026, Portraits"
+msgstr "esim. Matkat, Kesä2026, Muotokuvat"
+
+msgid "image_ids must be a non-empty list of photo IDs."
+msgstr "image_ids-parametrin on oltava ei-tyhjä lista kuvatunnisteita."
+
+msgid "staff status"
+msgstr "ylläpitotila"
+
+msgid "unknown"
+msgstr "tuntematon"
+
+msgid "user"
+msgstr "käyttäjä"
+
+msgid "username"
+msgstr "käyttäjänimi"
+
+msgid "users"
+msgstr "käyttäjät"
+
+msgid "%(count)d photo"
+msgid_plural "%(count)d photos"
+msgstr[0] "%(count)d kuva"
+msgstr[1] "%(count)d kuvaa"
+
+msgid "%(count)d subfolder"
+msgid_plural "%(count)d subfolders"
+msgstr[0] "%(count)d alakansio"
+msgstr[1] "%(count)d alakansiota"
+
+msgid "1 photo"
+msgid_plural "%(counter)s photos"
+msgstr[0] "1 kuva"
+msgstr[1] "%(counter)s kuvaa"
+
+msgid "Deleted %(count)d photo."
+msgid_plural "Deleted %(count)d photos."
+msgstr[0] "Poistettiin %(count)d kuva."
+msgstr[1] "Poistettiin %(count)d kuvaa."
+
+msgid "Moved %(count)d photo to '%(folder)s'."
+msgid_plural "Moved %(count)d photos to '%(folder)s'."
+msgstr[0] "Siirrettiin %(count)d kuva kansioon '%(folder)s'."
+msgstr[1] "Siirrettiin %(count)d kuvaa kansioon '%(folder)s'."
+
+msgid "Successfully uploaded %(count)d image."
+msgid_plural "Successfully uploaded %(count)d images."
+msgstr[0] "Lähetettiin %(count)d kuva onnistuneesti."
+msgstr[1] "Lähetettiin %(count)d kuvaa onnistuneesti."

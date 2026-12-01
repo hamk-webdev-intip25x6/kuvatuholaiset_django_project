@@ -7,6 +7,7 @@ from django.contrib import messages
 from django.db import transaction
 from django.http import JsonResponse
 from django.utils.http import url_has_allowed_host_and_scheme
+from django.utils.translation import gettext as _
 from django.views.decorators.http import require_GET, require_POST, require_http_methods
 
 from gallery.models import Folder
@@ -31,10 +32,10 @@ def register_view(request):
         if form.is_valid():
             user = form.save()
             login(request, user)
-            messages.success(request, f"Welcome to Sane Gallery, {user.username}!")
+            messages.success(request, _("Welcome to Sane Gallery, %(username)s!") % {'username': user.username})
             return redirect('gallery:index')
         else:
-            messages.error(request, "Please correct the errors below.")
+            messages.error(request, _("Please correct the errors below."))
     else:
         form = CustomUserCreationForm()
 
@@ -90,7 +91,7 @@ def theme_preference_view(request):
     return JsonResponse(
         {
             'success': False,
-            'error': 'Invalid theme preference.',
+            'error': _('Invalid theme preference.'),
             'theme': current_theme,
             'default_theme': UserPreference.DEFAULT_THEME,
         },
@@ -126,7 +127,7 @@ def account_settings_view(request):
 def change_username_view(request):
     """Update the authenticated user's username."""
     if is_rate_limited('username', request.user.id, limit=15, window_seconds=300):
-        messages.error(request, "Too many username change attempts. Please wait a few minutes and try again.")
+        messages.error(request, _("Too many username change attempts. Please wait a few minutes and try again."))
         return render(
             request,
             'accounts/settings.html',
@@ -140,10 +141,10 @@ def change_username_view(request):
         new_username = form.cleaned_data['username']
         request.user.username = new_username
         request.user.save(update_fields=['username'])
-        messages.success(request, f"Your username has been updated to '{new_username}'.")
+        messages.success(request, _("Your username has been updated to '%(username)s'.") % {'username': new_username})
         return redirect('account_settings')
 
-    messages.error(request, "Could not update username. Please check the errors below.")
+    messages.error(request, _("Could not update username. Please check the errors below."))
     return render(
         request,
         'accounts/settings.html',
@@ -156,7 +157,7 @@ def change_username_view(request):
 def change_password_view(request):
     """Change password using Django's built-in PasswordChangeForm and keep session active."""
     if is_rate_limited('password_fail', request.user.id, limit=5, window_seconds=300):
-        messages.error(request, "Too many failed password attempts. Please wait a few minutes before trying again.")
+        messages.error(request, _("Too many failed password attempts. Please wait a few minutes before trying again."))
         return render(
             request,
             'accounts/settings.html',
@@ -169,13 +170,13 @@ def change_password_view(request):
         user = form.save()
         update_session_auth_hash(request, user)
         reset_rate_limit('password_fail', request.user.id)
-        messages.success(request, "Your password has been changed successfully.")
+        messages.success(request, _("Your password has been changed successfully."))
         return redirect('account_settings')
 
     if 'old_password' in form.errors:
         record_rate_limit_hit('password_fail', request.user.id, window_seconds=300)
 
-    messages.error(request, "Could not change password. Please correct the errors below.")
+    messages.error(request, _("Could not change password. Please correct the errors below."))
     return render(
         request,
         'accounts/settings.html',
@@ -188,7 +189,7 @@ def change_password_view(request):
 def update_profile_picture_view(request):
     """Upload or replace the authenticated user's profile picture via configured storage."""
     if is_rate_limited('picture', request.user.id, limit=20, window_seconds=300):
-        messages.error(request, "Too many profile picture upload attempts. Please wait a few minutes and try again.")
+        messages.error(request, _("Too many profile picture upload attempts. Please wait a few minutes and try again."))
         return render(
             request,
             'accounts/settings.html',
@@ -199,7 +200,7 @@ def update_profile_picture_view(request):
     record_rate_limit_hit('picture', request.user.id, window_seconds=300)
     form = ProfilePictureForm(request.POST, request.FILES)
     if form.is_valid():
-        profile, _ = UserProfile.objects.get_or_create(user=request.user)
+        profile, _created = UserProfile.objects.get_or_create(user=request.user)
         old_name = profile.profile_picture.name if profile.profile_picture else ''
         content_file = form.cleaned_data['profile_picture']
 
@@ -209,10 +210,10 @@ def update_profile_picture_view(request):
         if old_name and old_name != profile.profile_picture.name:
             profile.delete_picture_file(old_name=old_name)
 
-        messages.success(request, "Your profile picture has been updated.")
+        messages.success(request, _("Your profile picture has been updated."))
         return redirect('account_settings')
 
-    messages.error(request, "Could not update profile picture. Please check the errors below.")
+    messages.error(request, _("Could not update profile picture. Please check the errors below."))
     return render(
         request,
         'accounts/settings.html',
@@ -230,9 +231,9 @@ def remove_profile_picture_view(request):
         profile.profile_picture = None
         profile.save(update_fields=['profile_picture', 'updated_at'])
         profile.delete_picture_file(old_name=old_name)
-        messages.success(request, "Your profile picture has been removed.")
+        messages.success(request, _("Your profile picture has been removed."))
     else:
-        messages.info(request, "No profile picture is currently set.")
+        messages.info(request, _("No profile picture is currently set."))
     return redirect('account_settings')
 
 
@@ -248,7 +249,7 @@ def delete_account_view(request):
         return render(request, 'accounts/confirm_delete.html', {'form': form})
 
     if is_rate_limited('delete_fail', request.user.id, limit=5, window_seconds=300):
-        messages.error(request, "Too many failed deletion attempts. Please wait a few minutes before trying again.")
+        messages.error(request, _("Too many failed deletion attempts. Please wait a few minutes before trying again."))
         return render(
             request,
             'accounts/confirm_delete.html',
@@ -271,11 +272,11 @@ def delete_account_view(request):
 
         logout(request)
         reset_rate_limit('delete_fail', user_id)
-        messages.success(request, "Your account and all associated data have been permanently deleted.")
+        messages.success(request, _("Your account and all associated data have been permanently deleted."))
         return redirect('login')
 
     if 'current_password' in form.errors:
         record_rate_limit_hit('delete_fail', request.user.id, window_seconds=300)
 
-    messages.error(request, "Account deletion could not be confirmed. Please correct the errors below.")
+    messages.error(request, _("Account deletion could not be confirmed. Please correct the errors below."))
     return render(request, 'accounts/confirm_delete.html', {'form': form})

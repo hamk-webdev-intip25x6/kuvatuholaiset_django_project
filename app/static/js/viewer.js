@@ -4,6 +4,14 @@
  * Keyboard shortcuts, Touch gestures, Metadata & Tagging drawer.
  */
 
+const viewerGettext = (msgid) => (typeof window.gettext === 'function' ? window.gettext(msgid) : msgid);
+const viewerInterpolate = (fmt, params) => {
+  if (typeof window.interpolate === 'function') {
+    return window.interpolate(fmt, params, true);
+  }
+  return fmt.replace(/%\(([^)]+)\)s/g, (_m, k) => (params && k in params ? params[k] : ''));
+};
+
 class LightboxViewer {
   constructor() {
     this.modal = document.getElementById('lightbox-modal');
@@ -242,18 +250,18 @@ class LightboxViewer {
       this.fullResBtn.setAttribute('aria-busy', 'true');
       this.fullResBtn.setAttribute('aria-pressed', 'false');
       this.fullResBtn.classList.add('is-loading');
-      this.fullResBtn.textContent = 'LOADING FULL-RES...';
+      this.fullResBtn.textContent = viewerGettext('LOADING FULL-RES...');
     } else if (state === 'loaded') {
       this.fullResBtn.disabled = true;
       this.fullResBtn.setAttribute('aria-busy', 'false');
       this.fullResBtn.setAttribute('aria-pressed', 'true');
       this.fullResBtn.classList.add('is-active');
-      this.fullResBtn.textContent = 'FULL-RES ACTIVE';
+      this.fullResBtn.textContent = viewerGettext('FULL-RES ACTIVE');
     } else {
       this.fullResBtn.disabled = false;
       this.fullResBtn.setAttribute('aria-busy', 'false');
       this.fullResBtn.setAttribute('aria-pressed', 'false');
-      this.fullResBtn.textContent = 'LOAD FULL-RESOLUTION';
+      this.fullResBtn.textContent = viewerGettext('LOAD FULL-RESOLUTION');
     }
   }
 
@@ -328,13 +336,13 @@ class LightboxViewer {
 
       if (fileFormat === 'RAW') {
         this.setFullResButtonState('error');
-        this.showStatusError('RAW originals cannot be rendered directly in the browser. Use Download to open the original file.');
+        this.showStatusError(viewerGettext('RAW originals cannot be rendered directly in the browser. Use Download to open the original file.'));
         return;
       }
 
       if (!originalUrl) {
         this.setFullResButtonState('error');
-        this.showStatusError('Original image URL is unavailable for this photo.');
+        this.showStatusError(viewerGettext('Original image URL is unavailable for this photo.'));
         return;
       }
 
@@ -345,7 +353,7 @@ class LightboxViewer {
 
       const response = await fetch(originalUrl, { credentials: 'same-origin' });
       if (!response.ok) {
-        throw new Error(`Unable to load full-resolution image (HTTP ${response.status}).`);
+        throw new Error(viewerInterpolate(viewerGettext('Unable to load full-resolution image (HTTP %(status)s).'), { status: response.status }));
       }
 
       const blob = await response.blob();
@@ -357,7 +365,7 @@ class LightboxViewer {
       await new Promise((resolve, reject) => {
         const decoder = new Image();
         decoder.onload = () => resolve();
-        decoder.onerror = () => reject(new Error('The original image could not be decoded by the browser.'));
+        decoder.onerror = () => reject(new Error(viewerGettext('The original image could not be decoded by the browser.')));
         decoder.src = objectUrl;
       }).catch(err => {
         URL.revokeObjectURL(objectUrl);
@@ -383,7 +391,7 @@ class LightboxViewer {
         return;
       }
       this.setFullResButtonState('error');
-      this.showStatusError(err && err.message ? err.message : 'Failed to load full-resolution image.');
+      this.showStatusError(err && err.message ? err.message : viewerGettext('Failed to load full-resolution image.'));
     }
   }
 
@@ -677,7 +685,7 @@ class LightboxViewer {
     document.getElementById('meta-date-added').textContent = data.date_added || '-';
     document.getElementById('meta-date-created').textContent = data.date_created || '-';
     document.getElementById('meta-date-modified').textContent = data.date_modified || '-';
-    document.getElementById('meta-metadata-date').textContent = data.metadata_date || 'None';
+    document.getElementById('meta-metadata-date').textContent = data.metadata_date || viewerGettext('None');
     document.getElementById('meta-format').textContent = data.file_format || '-';
     document.getElementById('meta-dimensions').textContent = data.dimensions_formatted || '-';
     document.getElementById('meta-size').textContent = data.file_size_formatted || '-';
@@ -696,7 +704,7 @@ class LightboxViewer {
       chip.className = 'tag-chip';
       chip.innerHTML = `
         <span>#${tagName}</span>
-        <button type="button" class="tag-remove-btn" data-tag="${tagName}" title="Remove tag">×</button>
+        <button type="button" class="tag-remove-btn" data-tag="${tagName}" title="${viewerGettext('Remove tag')}">×</button>
       `;
       chip.querySelector('.tag-remove-btn').addEventListener('click', () => {
         this.removeTag(tagName);
@@ -774,7 +782,7 @@ class LightboxViewer {
       if (data.success) {
         if (this.descSaveBtn) {
           const origText = this.descSaveBtn.textContent;
-          this.descSaveBtn.textContent = 'SAVED!';
+          this.descSaveBtn.textContent = viewerGettext('SAVED!');
           setTimeout(() => { this.descSaveBtn.textContent = origText; }, 1500);
         }
       }
@@ -802,7 +810,7 @@ class LightboxViewer {
 
   deleteCurrentPhoto() {
     if (!this.currentPhoto) return;
-    if (confirm(`Are you sure you want to delete "${this.currentPhoto.filename}"?`)) {
+    if (confirm(viewerInterpolate(viewerGettext('Are you sure you want to delete "%(filename)s"?'), { filename: this.currentPhoto.filename }))) {
       fetch(`/gallery/photo/${this.currentPhoto.id}/delete/`, {
         method: 'POST',
         headers: {

@@ -7,18 +7,27 @@ from django.urls import reverse
 from django.contrib.auth.decorators import login_required
 from django.views.decorators.http import require_POST, require_GET, require_safe
 from django.http import JsonResponse, HttpResponse, Http404, FileResponse
-from django.db import transaction
+from django.core.exceptions import ValidationError as DjangoValidationError
+from django.db import IntegrityError, transaction
 from django.db.models import Q, Count, F
 from django.utils import timezone
 from django.utils.http import url_has_allowed_host_and_scheme
+from django.utils.translation import gettext as _, ngettext
 from django.contrib import messages
-from django.core.paginator import Paginator
 
 from .models import Folder, Photo, Tag
 from accounts.models import UserProfile
 from .forms import PhotoUploadForm, FolderForm, PhotoUpdateForm
-from .services.folder_tree import build_folder_tree
+from .services.folder_tree import attach_recursive_photo_counts, build_folder_tree
 from .services.image_processor import process_image_file
+from .services.search_service import (
+    apply_photo_sorting,
+    build_query_string,
+    build_scoped_search_querysets,
+    normalize_search_scope,
+    paginate_queryset,
+    resolve_folder_context,
+)
 from .services.storage_service import validate_user_media_access
 
 
@@ -55,13 +64,15 @@ def _folder_form_error_message(form):
         return form.errors['parent'][0]
     if 'name' in form.errors:
         raw_err = form.errors['name'][0]
-        if 'already exists' in raw_err or 'filesystem path' in raw_err:
+        err_data = form.errors.as_data().get('name', [])
+        err_code = getattr(err_data[0], 'code', None) if err_data else None
+        if err_code in ('invalid_path', 'unique_folder') or 'already exists' in raw_err or 'filesystem path' in raw_err:
             return raw_err
-        return 'Please provide a valid folder name.'
+        return _('Please provide a valid folder name.')
     for field_errors in form.errors.values():
         if field_errors:
             return field_errors[0]
-    return 'Please provide a valid folder name.'
+    return _('Please provide a valid folder name.')
 
 
 @login_required
@@ -69,20 +80,8 @@ def index_view(request):
     user = request.user
     total_photos_count = Photo.objects.filter(owner=user).count()
 
-    folder_id = request.GET.get('folder', '').strip()
-    active_folder = None
-    all_media_mode = False
-
-    if folder_id == 'all':
-        all_media_mode = True
-        photos_qs = Photo.objects.filter(owner=user)
-    elif folder_id.isdigit():
-        active_folder = get_object_or_404(Folder, id=int(folder_id), owner=user)
-        photos_qs = Photo.objects.filter(owner=user, folder=active_folder)
-    else:
-        # If no folder parameter, check if user has folders
-        # If no folder selected and not all, default to showing empty state or first folder
-        photos_qs = Photo.objects.none()
+    raw_folder_id = request.GET.get('folder', '').strip()
+    active_folder, all_media_mode = resolve_folder_context(user, raw_folder_id)
 
     expanded_ids = set()
     raw_expand = request.GET.get('expand', '').strip()
@@ -94,21 +93,30 @@ def index_view(request):
 
     tree_data = build_folder_tree(user, active_folder=active_folder, expanded_ids=expanded_ids)
     active_folder_ancestors = active_folder.get_ancestors() if active_folder else []
-    folders = Folder.objects.filter(owner=user).annotate(photo_count=Count('photos')).order_by('name')[:tree_data['limit']]
+    if not tree_data['truncated']:
+        folders = sorted(tree_data['folders_flat'], key=lambda f: f.name)
+    else:
+        folders = list(Folder.objects.filter(owner=user).order_by('name')[:tree_data['limit']])
+        attach_recursive_photo_counts(user, folders)
 
-    # Search query
     q = request.GET.get('q', '').strip()
-    if q and (all_media_mode or active_folder):
-        photos_qs = photos_qs.filter(
-            Q(original_filename__icontains=q) |
-            Q(description__icontains=q) |
-            Q(tags__name__icontains=q)
-        ).distinct()
-
-    # Filter: Tag
+    is_search_active = bool(q)
+    search_scope = normalize_search_scope(
+        request.GET.get('scope', ''),
+        active_folder=active_folder,
+        all_media_mode=all_media_mode,
+        is_search_active=is_search_active,
+    )
     tag_filter = request.GET.get('tag', '').strip()
-    if tag_filter:
-        photos_qs = photos_qs.filter(tags__name=tag_filter.lower())
+
+    photos_qs, matching_folders_qs, is_search_active = build_scoped_search_querysets(
+        user=user,
+        active_folder=active_folder,
+        all_media_mode=all_media_mode,
+        query=q,
+        search_scope=search_scope,
+        tag_filter=tag_filter,
+    )
 
     # Tab counts (total and favourites within the active folder / search scope)
     tab_all_count = photos_qs.count()
@@ -118,41 +126,63 @@ def index_view(request):
     favourite_filter = request.GET.get('favourite', '').strip()
     if favourite_filter in ['1', 'true', 'True']:
         photos_qs = photos_qs.filter(is_favourite=True)
+    else:
+        favourite_filter = ''
 
     # Sorting
     sort_by = request.GET.get('sort', 'date_created').lower()
     direction = request.GET.get('direction', 'desc').lower()
+    if sort_by not in ('name', 'date_created', 'date_modified', 'metadata_date', 'size'):
+        sort_by = 'date_created'
+    if direction not in ('asc', 'desc'):
+        direction = 'desc'
 
-    sort_mapping = {
-        'name': 'original_filename',
-        'date_created': 'date_created',
-        'date_modified': 'date_modified',
-        'metadata_date': 'metadata_date',
-        'size': 'file_size',
-    }
+    photos_qs = apply_photo_sorting(photos_qs, sort_by, direction)
+    photos_qs = photos_qs.select_related('folder').prefetch_related('tags')
 
-    db_sort_field = sort_mapping.get(sort_by, 'date_created')
+    paginator, page_obj = paginate_queryset(photos_qs, request.GET.get('page', '1'))
 
-    if direction == 'asc':
-        if db_sort_field == 'metadata_date':
-            photos_qs = photos_qs.order_by(F('metadata_date').asc(nulls_last=True), 'original_filename')
+    if is_search_active:
+        if favourite_filter:
+            child_folders = []
         else:
-            photos_qs = photos_qs.order_by(db_sort_field)
-    else:
-        if db_sort_field == 'metadata_date':
-            photos_qs = photos_qs.order_by(F('metadata_date').desc(nulls_last=True), '-date_added')
-        else:
-            photos_qs = photos_qs.order_by(f"-{db_sort_field}")
-
-    # Prefetch tags
-    photos = photos_qs.select_related('folder').prefetch_related('tags')
-
-    if all_media_mode:
+            child_folders = list(
+                matching_folders_qs.select_related('parent')
+                .order_by('name')[:tree_data['limit']]
+            )
+            if not tree_data['truncated']:
+                for cf in child_folders:
+                    cf.photo_count = tree_data['recursive_counts'].get(cf.id, 0)
+            else:
+                attach_recursive_photo_counts(user, child_folders)
+    elif all_media_mode:
         child_folders = []
     elif active_folder is not None:
         child_folders = tree_data['active_children']
     else:
         child_folders = tree_data['root_folders']
+
+    folder_param = 'all' if all_media_mode else (str(active_folder.id) if active_folder else '')
+    pagination_query = build_query_string(
+        folder_id=folder_param,
+        q=q,
+        search_scope=search_scope,
+        favourite_filter=favourite_filter,
+        tag_filter=tag_filter,
+        sort_by=sort_by,
+        direction=direction,
+        expand_raw=raw_expand,
+    )
+    clear_search_query = build_query_string(
+        folder_id=folder_param,
+        q='',
+        search_scope=search_scope if active_folder else '',
+        favourite_filter=favourite_filter,
+        tag_filter=tag_filter,
+        sort_by=sort_by,
+        direction=direction,
+        expand_raw=raw_expand,
+    )
 
     context = {
         'folders': folders,
@@ -165,10 +195,18 @@ def index_view(request):
         'active_folder_ancestors': active_folder_ancestors,
         'child_folders': child_folders,
         'all_media_mode': all_media_mode,
-        'photos': photos,
-        'photos_count': photos.count(),
+        'is_search_active': is_search_active,
+        'search_scope': search_scope,
+        'matching_folders_count': len(child_folders) if is_search_active else 0,
+        'photos': page_obj,
+        'page_obj': page_obj,
+        'paginator': paginator,
+        'is_paginated': page_obj.has_other_pages(),
+        'photos_count': paginator.count,
         'total_photos_count': total_photos_count,
         'q': q,
+        'pagination_query': pagination_query,
+        'clear_search_query': clear_search_query,
         'tab_all_count': tab_all_count,
         'tab_fav_count': tab_fav_count,
         'favourite_filter': favourite_filter,
@@ -187,9 +225,18 @@ def folder_create(request):
     data = _extract_request_data(request)
     form = FolderForm(data, user=request.user)
     if form.is_valid():
-        folder = form.save(commit=False)
-        folder.owner = request.user
-        folder.save()
+        try:
+            with transaction.atomic():
+                folder = form.save(commit=False)
+                folder.owner = request.user
+                folder.save()
+        except (DjangoValidationError, IntegrityError):
+            error_msg = _('A folder with this name already exists in the selected parent folder.')
+            if _is_ajax_or_json(request):
+                return JsonResponse({'success': False, 'error': error_msg}, status=400)
+            messages.error(request, error_msg)
+            return redirect('gallery:index')
+
         if _is_ajax_or_json(request):
             return JsonResponse({
                 'success': True,
@@ -197,7 +244,7 @@ def folder_create(request):
                 'name': folder.name,
                 'parent_id': folder.parent_id,
             })
-        messages.success(request, f"Folder '{folder.name}' created.")
+        messages.success(request, _("Folder '%(name)s' created.") % {'name': folder.name})
         return redirect(f"{reverse('gallery:index')}?folder={folder.id}")
 
     error_msg = _folder_form_error_message(form)
@@ -213,13 +260,29 @@ def folder_update(request, pk):
     folder = get_object_or_404(Folder, id=pk, owner=request.user)
     raw_data = _extract_request_data(request)
     raw_name = raw_data.get('name', folder.name)
+    raw_parent = raw_data['parent'] if 'parent' in raw_data else folder.parent_id
     payload = {
         'name': '' if raw_name is None else raw_name,
-        'parent': raw_data['parent'] if 'parent' in raw_data else (folder.parent_id or ''),
+        'parent': '' if raw_parent is None else raw_parent,
     }
     form = FolderForm(payload, instance=folder, user=request.user)
     if form.is_valid():
-        updated = form.save()
+        try:
+            with transaction.atomic():
+                updated = form.save()
+        except DjangoValidationError as exc:
+            error_msg = exc.messages[0] if getattr(exc, 'messages', None) else _('Invalid folder hierarchy or name.')
+            if _is_ajax_or_json(request):
+                return JsonResponse({'success': False, 'error': error_msg}, status=400)
+            messages.error(request, error_msg)
+            return redirect(f"{reverse('gallery:index')}?folder={folder.id}")
+        except IntegrityError:
+            error_msg = _('A folder with this name already exists in the selected parent folder.')
+            if _is_ajax_or_json(request):
+                return JsonResponse({'success': False, 'error': error_msg}, status=400)
+            messages.error(request, error_msg)
+            return redirect(f"{reverse('gallery:index')}?folder={folder.id}")
+
         if _is_ajax_or_json(request):
             return JsonResponse({
                 'success': True,
@@ -227,7 +290,7 @@ def folder_update(request, pk):
                 'name': updated.name,
                 'parent_id': updated.parent_id,
             })
-        messages.success(request, f"Folder '{updated.name}' updated.")
+        messages.success(request, _("Folder '%(name)s' updated.") % {'name': updated.name})
         return redirect(f"{reverse('gallery:index')}?folder={updated.id}")
 
     error_msg = _folder_form_error_message(form)
@@ -246,11 +309,12 @@ def folder_delete(request, pk):
 
     if not folder.is_empty() and not confirm_recursive:
         child_count, photo_count = folder.get_subtree_counts()
-        error_msg = (
-            f"Folder '{folder.name}' is not empty "
-            f"({child_count} subfolder(s), {photo_count} photo(s)). "
+        subfolders_label = ngettext('%(count)d subfolder', '%(count)d subfolders', child_count) % {'count': child_count}
+        photos_label = ngettext('%(count)d photo', '%(count)d photos', photo_count) % {'count': photo_count}
+        error_msg = _(
+            "Folder '%(name)s' is not empty (%(subfolders)s, %(photos)s). "
             "Confirm recursive deletion to delete it and all its contents."
-        )
+        ) % {'name': folder.name, 'subfolders': subfolders_label, 'photos': photos_label}
         if _is_ajax_or_json(request):
             return JsonResponse({
                 'success': False,
@@ -267,14 +331,15 @@ def folder_delete(request, pk):
     folder_name = folder.name
     parent_id = folder.parent_id
     deleted_count = folder.delete_subtree()
+    deleted_msg = _("Folder '%(name)s' deleted.") % {'name': folder_name}
     if _is_ajax_or_json(request):
         return JsonResponse({
             'success': True,
             'deleted_folders': deleted_count,
             'parent_id': parent_id,
-            'message': f"Folder '{folder_name}' deleted.",
+            'message': deleted_msg,
         })
-    messages.success(request, f"Folder '{folder_name}' deleted.")
+    messages.success(request, deleted_msg)
     if parent_id:
         return redirect(f"{reverse('gallery:index')}?folder={parent_id}")
     return redirect('gallery:index')
@@ -296,7 +361,7 @@ def photo_upload(request):
 
     form = PhotoUploadForm(post_data, request.FILES, user=user)
     if not form.is_valid():
-        error_msg = 'No files provided for upload.'
+        error_msg = _('No files provided for upload.')
         if 'files' in form.errors and form.errors['files']:
             error_msg = form.errors['files'][0]
         elif 'folder' in form.errors and form.errors['folder']:
@@ -320,7 +385,7 @@ def photo_upload(request):
         return redirect('gallery:index')
 
     if folder is None:
-        default_folder, _ = Folder.objects.get_or_create(owner=user, parent=None, name='Default')
+        default_folder, _created = Folder.objects.get_or_create(owner=user, parent=None, name='Default')
         folder = default_folder
 
     files = form.cleaned_data['files']
@@ -357,7 +422,14 @@ def photo_upload(request):
         }, status=200 if uploaded_count > 0 else 400)
 
     if uploaded_count > 0:
-        messages.success(request, f"Successfully uploaded {uploaded_count} image(s).")
+        messages.success(
+            request,
+            ngettext(
+                "Successfully uploaded %(count)d image.",
+                "Successfully uploaded %(count)d images.",
+                uploaded_count,
+            ) % {'count': uploaded_count},
+        )
     if errors:
         for err in errors:
             messages.warning(request, err)
@@ -388,10 +460,10 @@ def photo_detail_json(request, pk):
         'is_favourite': photo.is_favourite,
         'tags': tags_list,
         'date_added': photo.date_added.strftime('%Y-%m-%d %H:%M:%S'),
-        'date_created': photo.date_created.strftime('%Y-%m-%d %H:%M:%S') if photo.date_created else 'Unknown',
+        'date_created': photo.date_created.strftime('%Y-%m-%d %H:%M:%S') if photo.date_created else _('Unknown'),
         'date_modified': photo.date_modified.strftime('%Y-%m-%d %H:%M:%S'),
-        'metadata_date': photo.metadata_date.strftime('%Y-%m-%d %H:%M:%S') if photo.metadata_date else 'None',
-        'folder_name': photo.folder.name if photo.folder else 'Uncategorized',
+        'metadata_date': photo.metadata_date.strftime('%Y-%m-%d %H:%M:%S') if photo.metadata_date else _('None'),
+        'folder_name': photo.folder.name if photo.folder else _('Uncategorized'),
     }
     return JsonResponse(data)
 
@@ -423,7 +495,7 @@ def photo_update(request, pk):
         raw_tag_names = [t.strip().lower() for t in tags_str.split(',') if t.strip()]
         photo.tags.clear()
         for t_name in raw_tag_names:
-            tag_obj, _ = Tag.objects.get_or_create(owner=request.user, name=t_name)
+            tag_obj, _created = Tag.objects.get_or_create(owner=request.user, name=t_name)
             photo.tags.add(tag_obj)
 
     tags_list = [t.name for t in photo.tags.all()]
@@ -443,7 +515,7 @@ def photo_delete(request, pk):
     photo.delete()  # Files on disk deleted via signal
     return JsonResponse({
         'success': True,
-        'message': f"Deleted {filename}."
+        'message': _("Deleted %(filename)s.") % {'filename': filename}
     })
 
 
@@ -451,28 +523,28 @@ def _parse_bulk_photo_json(request):
     """Validate application/json object payload and non-empty positive integer image_ids."""
     if request.content_type != 'application/json':
         return None, JsonResponse(
-            {'success': False, 'error': 'Content-Type must be application/json.'},
+            {'success': False, 'error': _('Content-Type must be application/json.')},
             status=400,
         )
 
     try:
         payload = json.loads((request.body or b'').decode('utf-8'))
     except (ValueError, UnicodeDecodeError):
-        return None, JsonResponse({'success': False, 'error': 'Invalid JSON payload.'}, status=400)
+        return None, JsonResponse({'success': False, 'error': _('Invalid JSON payload.')}, status=400)
 
     if not isinstance(payload, dict):
-        return None, JsonResponse({'success': False, 'error': 'JSON body must be an object.'}, status=400)
+        return None, JsonResponse({'success': False, 'error': _('JSON body must be an object.')}, status=400)
 
     raw_image_ids = payload.get('image_ids')
     if not isinstance(raw_image_ids, list) or not raw_image_ids:
         return None, JsonResponse(
-            {'success': False, 'error': 'image_ids must be a non-empty list of photo IDs.'},
+            {'success': False, 'error': _('image_ids must be a non-empty list of photo IDs.')},
             status=400,
         )
 
     if any(isinstance(item, bool) or not isinstance(item, int) or item <= 0 for item in raw_image_ids):
         return None, JsonResponse(
-            {'success': False, 'error': 'All image_ids must be positive integers.'},
+            {'success': False, 'error': _('All image_ids must be positive integers.')},
             status=400,
         )
 
@@ -490,7 +562,7 @@ def photo_bulk_move(request):
     dest_folder_id = payload.get('destination_folder_id')
     if isinstance(dest_folder_id, bool) or not isinstance(dest_folder_id, int) or dest_folder_id <= 0:
         return JsonResponse(
-            {'success': False, 'error': 'destination_folder_id must be a positive integer.'},
+            {'success': False, 'error': _('destination_folder_id must be a positive integer.')},
             status=400,
         )
 
@@ -498,7 +570,7 @@ def photo_bulk_move(request):
         destination_folder = Folder.objects.filter(id=dest_folder_id, owner=request.user).first()
         if destination_folder is None:
             return JsonResponse(
-                {'success': False, 'error': 'Destination folder not found.'},
+                {'success': False, 'error': _('Destination folder not found.')},
                 status=404,
             )
 
@@ -507,7 +579,7 @@ def photo_bulk_move(request):
         )
         if len(found_ids) != len(unique_ids):
             return JsonResponse(
-                {'success': False, 'error': 'One or more selected photos were not found.'},
+                {'success': False, 'error': _('One or more selected photos were not found.')},
                 status=404,
             )
 
@@ -525,7 +597,11 @@ def photo_bulk_move(request):
         'moved_ids': unique_ids,
         'destination_folder_id': destination_folder.id,
         'destination_folder_name': destination_folder.name,
-        'message': f"Moved {moved_count} photo(s) to '{destination_folder.name}'.",
+        'message': ngettext(
+            "Moved %(count)d photo to '%(folder)s'.",
+            "Moved %(count)d photos to '%(folder)s'.",
+            moved_count,
+        ) % {'count': moved_count, 'folder': destination_folder.name},
     })
 
 
@@ -536,7 +612,7 @@ def photo_bulk_delete(request):
     if error_resp is not None:
         return error_resp
 
-    _, unique_ids = parsed
+    _payload, unique_ids = parsed
 
     with transaction.atomic():
         found_ids = list(
@@ -544,11 +620,11 @@ def photo_bulk_delete(request):
         )
         if len(found_ids) != len(unique_ids):
             return JsonResponse(
-                {'success': False, 'error': 'One or more selected photos were not found.'},
+                {'success': False, 'error': _('One or more selected photos were not found.')},
                 status=404,
             )
 
-        _, deleted_per_model = Photo.objects.filter(id__in=found_ids, owner=request.user).delete()
+        _total_deleted, deleted_per_model = Photo.objects.filter(id__in=found_ids, owner=request.user).delete()
         deleted_count = deleted_per_model.get(Photo._meta.label, 0)
         if deleted_count != len(unique_ids):
             raise RuntimeError('Bulk delete removed an unexpected number of photos.')
@@ -557,7 +633,11 @@ def photo_bulk_delete(request):
         'success': True,
         'deleted_count': deleted_count,
         'deleted_ids': unique_ids,
-        'message': f"Deleted {deleted_count} photo(s).",
+        'message': ngettext(
+            "Deleted %(count)d photo.",
+            "Deleted %(count)d photos.",
+            deleted_count,
+        ) % {'count': deleted_count},
     })
 
 
@@ -566,7 +646,7 @@ def photo_bulk_delete(request):
 def photo_download(request, pk):
     photo = get_object_or_404(Photo, id=pk, owner=request.user)
     if not photo.original_file or not os.path.isfile(photo.original_file.path):
-        raise Http404("Original file not found on disk.")
+        raise Http404(_("Original file not found on disk."))
     response = FileResponse(open(photo.original_file.path, 'rb'), as_attachment=True, filename=photo.original_filename)
     return response
 
@@ -582,7 +662,7 @@ def protected_media_serve(request, path):
     """
     is_allowed, full_path = validate_user_media_access(request.user, path)
     if not is_allowed:
-        raise Http404("Media file not found or permission denied.")
+        raise Http404(_("Media file not found or permission denied."))
 
     # Find the photo or user profile picture in database to confirm ownership
     normalized_path = path.replace('\\', '/')
@@ -598,6 +678,6 @@ def protected_media_serve(request, path):
 
     if not has_photo and not has_profile_pic and not request.user.is_staff:
         # Deny access to other users' media
-        raise Http404("Media file not found or permission denied.")
+        raise Http404(_("Media file not found or permission denied."))
 
     return FileResponse(open(full_path, 'rb'))

@@ -1,43 +1,47 @@
 {% extends 'base.html' %}
-{% load static %}
+{% load static i18n %}
 
-{% block title %}Login — Sane Gallery{% endblock %}
+{% block title %}{% trans "Login — Sane Gallery" %}{% endblock %}
 
 {% block content %}
 <div class="auth-page">
   <div class="auth-card">
     <div class="auth-header">
       <img src="{% static 'img/logo.svg' %}" alt="Sane Gallery" class="brand-logo auth-logo">
-      <h1 class="auth-title">Sane Gallery</h1>
-      <p class="auth-subtitle">Sign in to your private photo workspace</p>
+      <h1 class="auth-title">{% trans "Sane Gallery" %}</h1>
+      <p class="auth-subtitle">{% trans "Sign in to your private photo workspace" %}</p>
     </div>
 
     {% if form.errors %}
       <div class="toast toast-error" style="position: static; margin-bottom: 8px;">
-        <span>Invalid username or password. Please try again.</span>
+        <span>{% trans "Invalid username or password. Please try again." %}</span>
       </div>
     {% endif %}
 
     <form method="post" action="{% url 'login' %}">
       {% csrf_token %}
       <div class="form-group" style="margin-bottom: 14px;">
-        <label for="id_username" class="form-label">Username</label>
-        <input type="text" name="username" autofocus autocapitalize="none" autocomplete="username" maxlength="150" required id="id_username" class="form-input" placeholder="Your username">
+        <label for="id_username" class="form-label">{% trans "Username" %}</label>
+        <input type="text" name="username" autofocus autocapitalize="none" autocomplete="username" maxlength="150" required id="id_username" class="form-input" placeholder="{% trans 'Your username' %}">
       </div>
 
       <div class="form-group" style="margin-bottom: 20px;">
-        <label for="id_password" class="form-label">Password</label>
+        <label for="id_password" class="form-label">{% trans "Password" %}</label>
         <input type="password" name="password" autocomplete="current-password" required id="id_password" class="form-input" placeholder="••••••••">
       </div>
 
       <button type="submit" class="btn-solid-accent" style="width: 100%; justify-content: center; height: 38px; font-size: 12px;">
-        SIGN IN
+        {% trans "SIGN IN" %}
       </button>
     </form>
 
     <div class="auth-footer">
-      <span>Don't have an account? </span>
-      <a href="{% url 'register' %}" class="auth-link">Create Account</a>
+      <span>{% trans "Don't have an account?" %} </span>
+      <a href="{% url 'register' %}" class="auth-link">{% trans "Create Account" %}</a>
+    </div>
+
+    <div class="auth-lang-row">
+      {% include 'partials/language_selector.html' with selector_id='login-lang-select' variant='auth' %}
     </div>
   </div>
 </div>

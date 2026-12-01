@@ -1,7 +1,7 @@
 {% extends 'base.html' %}
-{% load static %}
+{% load static i18n %}
 
-{% block title %}Confirm Account Deletion — Sane Gallery{% endblock %}
+{% block title %}{% trans "Confirm Account Deletion — Sane Gallery" %}{% endblock %}
 
 {% block body_class %}scrollable-page{% endblock %}
 
@@ -10,9 +10,9 @@
   <div class="auth-card settings-card-danger" style="max-width: 480px;">
     <div class="auth-header">
       <img src="{% static 'img/logo.svg' %}" alt="Sane Gallery" class="brand-logo auth-logo">
-      <h1 class="auth-title">Confirm Account Deletion</h1>
+      <h1 class="auth-title">{% trans "Confirm Account Deletion" %}</h1>
       <p class="auth-subtitle">
-        This will permanently delete account <strong>{{ request.user.username }}</strong> and all folders, photos, tags, and profile data. This cannot be undone.
+        {% blocktrans with username=request.user.username %}This will permanently delete account <strong>{{ username }}</strong> and all folders, photos, tags, and profile data. This cannot be undone.{% endblocktrans %}
       </p>
     </div>
 
@@ -30,7 +30,7 @@
       {% csrf_token %}
 
       <div class="form-group">
-        <label for="{{ form.current_password.id_for_label }}" class="form-label">CURRENT PASSWORD</label>
+        <label for="{{ form.current_password.id_for_label }}" class="form-label">{% trans "CURRENT PASSWORD" %}</label>
         <input type="password"
                name="{{ form.current_password.html_name }}"
                id="{{ form.current_password.id_for_label }}"
@@ -44,7 +44,7 @@
       </div>
 
       <div class="form-group">
-        <label for="{{ form.confirm_username.id_for_label }}" class="form-label">TYPE "{{ request.user.username }}" TO CONFIRM</label>
+        <label for="{{ form.confirm_username.id_for_label }}" class="form-label">{% blocktrans with username=request.user.username %}TYPE "{{ username }}" TO CONFIRM{% endblocktrans %}</label>
         <input type="text"
                name="{{ form.confirm_username.html_name }}"
                id="{{ form.confirm_username.id_for_label }}"
@@ -77,10 +77,14 @@
       {% endfor %}
 
       <div class="settings-card-actions" style="justify-content: space-between;">
-        <a href="{% url 'account_settings' %}" class="btn-secondary settings-back-link">CANCEL</a>
-        <button type="submit" class="btn-danger" id="confirm-delete-submit-btn">PERMANENTLY DELETE ACCOUNT</button>
+        <a href="{% url 'account_settings' %}" class="btn-secondary settings-back-link">{% trans "CANCEL" %}</a>
+        <button type="submit" class="btn-danger" id="confirm-delete-submit-btn">{% trans "PERMANENTLY DELETE ACCOUNT" %}</button>
       </div>
     </form>
+
+    <div class="auth-lang-row">
+      {% include 'partials/language_selector.html' with selector_id='delete-account-lang-select' variant='auth' %}
+    </div>
   </div>
 </div>
 {% endblock %}

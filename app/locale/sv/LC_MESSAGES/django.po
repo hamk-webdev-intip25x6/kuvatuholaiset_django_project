@@ -1,0 +1,925 @@
+# Sane Gallery translation catalog
+msgid ""
+msgstr ""
+"Project-Id-Version: Sane Gallery\n"
+"Report-Msgid-Bugs-To: \n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Language: sv\n"
+"Plural-Forms: nplurals=2; plural=(n != 1);\n"
+
+msgid "%(username)s profile picture"
+msgstr "Profilbild för %(username)s"
+
+msgid "0 SELECTED"
+msgstr "0 VALDA"
+
+msgid "A folder cannot be its own parent."
+msgstr "En mapp kan inte vara sin egen överordnade mapp."
+
+msgid "A folder with this name already exists in the selected parent folder."
+msgstr "Det finns redan en mapp med det här namnet i den valda överordnade mappen."
+
+msgid "A user with that username already exists."
+msgstr "Det finns redan en användare med det användarnamnet."
+
+msgid "ACCOUNT SETTINGS"
+msgstr "KONTOINSTÄLLNINGAR"
+
+msgid "ADD"
+msgstr "LÄGG TILL"
+
+msgid "ADD CHILD FOLDER"
+msgstr "LÄGG TILL UNDERMAPP"
+
+msgid "ADD FOLDER"
+msgstr "LÄGG TILL MAPP"
+
+msgid "ALL"
+msgstr "ALLA"
+
+msgid "ALL MEDIA"
+msgstr "ALL MEDIA"
+
+msgid "ASCENDING"
+msgstr "STIGANDE"
+
+msgid "Account Settings"
+msgstr "Kontoinställningar"
+
+msgid "Account Settings — Sane Gallery"
+msgstr "Kontoinställningar — Sane Gallery"
+
+msgid "Account deletion could not be confirmed. Please correct the errors below."
+msgstr "Radering av kontot kunde inte bekräftas. Rätta till felen nedan."
+
+msgid "Actions for %(name)s"
+msgstr "Åtgärder för %(name)s"
+
+msgid "Add a description..."
+msgstr "Lägg till en beskrivning..."
+
+msgid "Add child folder"
+msgstr "Lägg till undermapp"
+
+msgid "Add tags separated by comma..."
+msgstr "Lägg till taggar separerade med kommatecken..."
+
+msgid "Add to favourites"
+msgstr "Lägg till i favoriter"
+
+msgid "All Media — Sane Gallery"
+msgstr "All media — Sane Gallery"
+
+msgid "All image_ids must be positive integers."
+msgstr "Alla image_ids måste vara positiva heltal."
+
+msgid "Already have an account?"
+msgstr "Har du redan ett konto?"
+
+msgid "Apply"
+msgstr "Verkställ"
+
+msgid "BACK TO GALLERY"
+msgstr "TILLBAKA TILL GALLERIET"
+
+msgid "Breadcrumb"
+msgstr "Länkstig"
+
+msgid "CANCEL"
+msgstr "AVBRYT"
+
+msgid "CHANGE PASSWORD"
+msgstr "BYT LÖSENORD"
+
+msgid "CHANGE USERNAME"
+msgstr "BYT ANVÄNDARNAMN"
+
+msgid "CHILD FOLDER NAME"
+msgstr "NAMN PÅ UNDERMAPP"
+
+msgid "CHOOSE A FOLDER"
+msgstr "VÄLJ EN MAPP"
+
+msgid "CLEAR ALL"
+msgstr "RENSA VAL"
+
+msgid "CLEAR SEARCH"
+msgstr "RENSA SÖKNING"
+
+msgid "CREATE ACCOUNT"
+msgstr "SKAPA KONTO"
+
+msgid "CREATE FOLDER"
+msgstr "SKAPA MAPP"
+
+msgid "CREATE NEW FOLDER"
+msgstr "SKAPA NY MAPP"
+
+msgid "CURRENT"
+msgstr "AKTUELL"
+
+msgid "CURRENT PASSWORD"
+msgstr "NUVARANDE LÖSENORD"
+
+msgid "Circular folder ancestry is not allowed."
+msgstr "Cirkulär mapphierarki är inte tillåten."
+
+msgid "Clear search"
+msgstr "Rensa sökning"
+
+msgid "Click to browse or drag and drop images here"
+msgstr "Klicka för att bläddra eller dra och släpp bilder här"
+
+msgid "Close"
+msgstr "Stäng"
+
+msgid "Close menu"
+msgstr "Stäng meny"
+
+msgid "Close viewer"
+msgstr "Stäng visare"
+
+msgid "Close viewer (Esc)"
+msgstr "Stäng visare (Esc)"
+
+msgid "Confirm Account Deletion"
+msgstr "Bekräfta radering av konto"
+
+msgid "Confirm Account Deletion — Sane Gallery"
+msgstr "Bekräfta radering av konto — Sane Gallery"
+
+msgid "Confirmation username does not match your account username."
+msgstr "Bekräftelseanvändarnamnet matchar inte ditt kontos användarnamn."
+
+msgid "Content-Type must be application/json."
+msgstr "Content-Type måste vara application/json."
+
+msgid "Corrupt or invalid GIF file '%(filename)s': %(error)s"
+msgstr "Skadad eller ogiltig GIF-fil '%(filename)s': %(error)s"
+
+msgid "Corrupt or invalid image file '%(filename)s': %(error)s"
+msgstr "Skadad eller ogiltig bildfil '%(filename)s': %(error)s"
+
+msgid "Corrupt or malformed GIF frames in '%(filename)s': %(error)s"
+msgstr "Skadade eller felformaterade GIF-bildrutor i '%(filename)s': %(error)s"
+
+msgid "Could not change password. Please correct the errors below."
+msgstr "Lösenordet kunde inte ändras. Rätta till felen nedan."
+
+msgid "Could not process the uploaded image file."
+msgstr "Den uppladdade bildfilen kunde inte bearbetas."
+
+msgid "Could not update profile picture. Please check the errors below."
+msgstr "Profilbilden kunde inte uppdateras. Kontrollera felen nedan."
+
+msgid "Could not update username. Please check the errors below."
+msgstr "Användarnamnet kunde inte uppdateras. Kontrollera felen nedan."
+
+msgid "Create Account"
+msgstr "Skapa konto"
+
+msgid "Create New Folder"
+msgstr "Skapa ny mapp"
+
+msgid "Current password is incorrect."
+msgstr "Nuvarande lösenord är felaktigt."
+
+msgid "Current username: <strong>%(username)s</strong>"
+msgstr "Nuvarande användarnamn: <strong>%(username)s</strong>"
+
+msgid "DATE ADDED"
+msgstr "TILLAGD DEN"
+
+msgid "DATE CREATED"
+msgstr "SKAPAD DEN"
+
+msgid "DATE MODIFIED"
+msgstr "ÄNDRAD DEN"
+
+msgid "DELETE"
+msgstr "RADERA"
+
+msgid "DELETE ACCOUNT"
+msgstr "RADERA KONTO"
+
+msgid "DELETE ACCOUNT..."
+msgstr "RADERA KONTO..."
+
+msgid "DELETE FOLDER"
+msgstr "RADERA MAPP"
+
+msgid "DELETE SELECTED"
+msgstr "RADERA VALDA"
+
+msgid "DELETE SELECTED PHOTOS"
+msgstr "RADERA VALDA FOTON"
+
+msgid "DESCENDING"
+msgstr "FALLANDE"
+
+msgid "DESCRIPTION"
+msgstr "BESKRIVNING"
+
+msgid "DESTINATION FOLDER"
+msgstr "MÅLMAPP"
+
+msgid "DESTINATION:"
+msgstr "MÅL:"
+
+msgid "DIMENSIONS"
+msgstr "DIMENSIONER"
+
+msgid "Dark"
+msgstr "Mörkt"
+
+msgid "Default Folder (Will be created)"
+msgstr "Standardmapp (skapas automatiskt)"
+
+msgid "Delete"
+msgstr "Radera"
+
+msgid "Delete photo"
+msgstr "Radera foto"
+
+msgid "Deleted %(filename)s."
+msgstr "Raderade %(filename)s."
+
+msgid "Designates whether the user can log into this admin site."
+msgstr "Anger om användaren kan logga in på denna administrationssida."
+
+msgid "Designates whether this user should be treated as active. Unselect this instead of deleting accounts."
+msgstr "Anger om användaren ska behandlas som aktiv. Avmarkera detta i stället för att radera konton."
+
+msgid "Destination folder not found."
+msgstr "Målmappen hittades inte."
+
+msgid "Destination folders"
+msgstr "Målmappar"
+
+msgid "Don't have an account?"
+msgstr "Har du inget konto?"
+
+msgid "Download original file"
+msgstr "Ladda ner originalfil"
+
+msgid "Empty GIF file '%(filename)s'."
+msgstr "Tom GIF-fil '%(filename)s'."
+
+msgid "English"
+msgstr "Engelska"
+
+msgid "Enter your current password"
+msgstr "Ange ditt nuvarande lösenord"
+
+msgid "Expand or collapse subfolders"
+msgstr "Expandera eller fäll ihop undermappar"
+
+msgid "FAVOURITES"
+msgstr "FAVORITER"
+
+msgid "FILE SIZE"
+msgstr "FILSTORLEK"
+
+msgid "FOLDER"
+msgstr "MAPP"
+
+msgid "FOLDER NAME"
+msgstr "MAPPNAMN"
+
+msgid "FOLDERS"
+msgstr "MAPPAR"
+
+msgid "FORMAT"
+msgstr "FORMAT"
+
+msgid "Failed to decode RAW file '%(filename)s': %(error)s"
+msgstr "Kunde inte avkoda RAW-filen '%(filename)s': %(error)s"
+
+msgid "Finnish"
+msgstr "Finska"
+
+msgid "Folder '%(name)s' already exists."
+msgstr "Mappen '%(name)s' finns redan."
+
+msgid "Folder '%(name)s' created."
+msgstr "Mappen '%(name)s' skapad."
+
+msgid "Folder '%(name)s' deleted."
+msgstr "Mappen '%(name)s' raderad."
+
+msgid "Folder '%(name)s' is not empty (%(subfolders)s, %(photos)s). Confirm recursive deletion to delete it and all its contents."
+msgstr "Mappen '%(name)s' är inte tom (%(subfolders)s, %(photos)s). Bekräfta rekursiv radering för att ta bort den och allt dess innehåll."
+
+msgid "Folder '%(name)s' updated."
+msgstr "Mappen '%(name)s' uppdaterad."
+
+msgid "Folder name cannot be a filesystem path or contain path separators."
+msgstr "Mappnamnet får inte vara en filsökväg eller innehålla sökvägsavgränsare."
+
+msgid "Folder name cannot be empty."
+msgstr "Mappnamnet får inte vara tomt."
+
+msgid "Folder name cannot exceed 255 characters."
+msgstr "Mappnamnet får vara högst 255 tecken."
+
+msgid "Folder name..."
+msgstr "Mappnamn..."
+
+msgid "Folder not found."
+msgstr "Mappen hittades inte."
+
+msgid "Folders"
+msgstr "Mappar"
+
+msgid "GIF '%(filename)s' contains no decodable frames."
+msgstr "GIF-filen '%(filename)s' innehåller inga avkodningsbara bildrutor."
+
+msgid "GIF '%(filename)s' exceeds the maximum allowed frame count (%(max_frames)d)."
+msgstr "GIF-filen '%(filename)s' överskrider maximalt antal tillåtna bildrutor (%(max_frames)d)."
+
+msgid "GIF '%(filename)s' exceeds the maximum total decoded pixel budget."
+msgstr "GIF-filen '%(filename)s' överskrider den maximala pixelbudgeten."
+
+msgid "GIF dimensions (%(width)dx%(height)d) exceed the maximum allowed %(max_dim)dx%(max_dim)d."
+msgstr "GIF-dimensionerna (%(width)dx%(height)d) överskrider maximalt tillåtna %(max_dim)dx%(max_dim)d."
+
+msgid "GIF file '%(filename)s' exceeds the maximum allowed size (%(max_mb)d MB)."
+msgstr "GIF-filen '%(filename)s' överskrider den maximalt tillåtna storleken (%(max_mb)d MB)."
+
+msgid "Get started with your studio gallery"
+msgstr "Kom igång med ditt fotogalleri"
+
+msgid "I understand this permanently deletes my account and all uploaded media."
+msgstr "Jag förstår att detta permanent raderar mitt konto och all uppladdad media."
+
+msgid "IN %(parent_name)s"
+msgstr "I %(parent_name)s"
+
+msgid "Image Browser"
+msgstr "Bildbläddrare"
+
+msgid "Image Lightbox Viewer"
+msgstr "Lightbox-bildvisare"
+
+msgid "Image files to upload"
+msgstr "Bildfiler att ladda upp"
+
+msgid "Invalid %(format)s content in '%(filename)s'."
+msgstr "Ogiltigt %(format)s-innehåll i '%(filename)s'."
+
+msgid "Invalid GIF content in '%(filename)s': detected format '%(detected)s'."
+msgstr "Ogiltigt GIF-innehåll i '%(filename)s': upptäckt format '%(detected)s'."
+
+msgid "Invalid JSON payload."
+msgstr "Ogiltig JSON-nyttolast."
+
+msgid "Invalid folder hierarchy or name."
+msgstr "Ogiltig mapphierarki eller ogiltigt namn."
+
+msgid "Invalid or corrupted image file."
+msgstr "Ogiltig eller skadad bildfil."
+
+msgid "Invalid theme preference."
+msgstr "Ogiltig temainställning."
+
+msgid "Invalid username or password. Please try again."
+msgstr "Ogiltigt användarnamn eller lösenord. Försök igen."
+
+msgid "JSON body must be an object."
+msgstr "JSON-innehållet måste vara ett objekt."
+
+msgid "LIBRARY"
+msgstr "BIBLIOTEK"
+
+msgid "LOAD FULL-RESOLUTION"
+msgstr "LADDA FULL UPPLÖSNING"
+
+msgid "LOGOFF"
+msgstr "LOGGA UT"
+
+msgid "LOGOUT"
+msgstr "LOGGA UT"
+
+msgid "LOUPE"
+msgstr "LUPP"
+
+msgid "Language"
+msgstr "Språk"
+
+msgid "Light"
+msgstr "Ljust"
+
+msgid "Load full-resolution image"
+msgstr "Ladda bild i full upplösning"
+
+msgid "Logged In"
+msgstr "Inloggad"
+
+msgid "Login — Sane Gallery"
+msgstr "Logga in — Sane Gallery"
+
+msgid "Loupe magnification factor"
+msgstr "Luppens förstoringsfaktor"
+
+msgid "MATCHING FOLDERS"
+msgstr "MATCHANDE MAPPAR"
+
+msgid "MATCHING MEDIA"
+msgstr "MATCHANDE MEDIA"
+
+msgid "METADATA DATE"
+msgstr "METADATADATUM"
+
+msgid "MOVE"
+msgstr "FLYTTA"
+
+msgid "MOVE SELECTED"
+msgstr "FLYTTA VALDA"
+
+msgid "MOVE SELECTED PHOTOS"
+msgstr "FLYTTA VALDA FOTON"
+
+msgid "Matching folders"
+msgstr "Matchande mappar"
+
+msgid "Maximum folder nesting depth (%(max_depth)d) exceeded."
+msgstr "Maximalt mappdjup (%(max_depth)d) överskridet."
+
+msgid "Media file not found or permission denied."
+msgstr "Mediefilen hittades inte eller behörighet saknas."
+
+msgid "Media filter tabs"
+msgstr "Mediefilterflikar"
+
+msgid "Mobile Navigation Menu"
+msgstr "Mobil navigeringsmeny"
+
+msgid "NAME"
+msgstr "NAMN"
+
+msgid "NEW FOLDER"
+msgstr "NY MAPP"
+
+msgid "NEW USERNAME"
+msgstr "NYTT ANVÄNDARNAMN"
+
+msgid "NEXT"
+msgstr "NÄSTA"
+
+msgid "NO MATCHING RESULTS"
+msgstr "INGA MATCHANDE RESULTAT"
+
+msgid "NO MEDIA FOUND"
+msgstr "INGEN MEDIA HITTADES"
+
+msgid "NO PHOTOS IN THIS FOLDER"
+msgstr "INGA FOTON I DENNA MAPP"
+
+msgid "New Folder"
+msgstr "Ny mapp"
+
+msgid "New tag..."
+msgstr "Ny tagg..."
+
+msgid "New username"
+msgstr "Nytt användarnamn"
+
+msgid "New username must be different from your current username."
+msgstr "Nytt användarnamn måste skilja sig från ditt nuvarande användarnamn."
+
+msgid "Next page"
+msgstr "Nästa sida"
+
+msgid "Next photo"
+msgstr "Nästa foto"
+
+msgid "Next photo (Right Arrow)"
+msgstr "Nästa foto (högerpil)"
+
+msgid "No files provided for upload."
+msgstr "Inga filer valda för uppladdning."
+
+msgid "No folders available. Create a folder first."
+msgstr "Inga mappar tillgängliga. Skapa en mapp först."
+
+msgid "No folders or media matched \"%(query)s\" in this scope."
+msgstr "Inga mappar eller media matchade \"%(query)s\" i detta omfång."
+
+msgid "No folders yet. Click \"NEW FOLDER\" above to create one."
+msgstr "Inga mappar ännu. Klicka på \"NY MAPP\" ovan för att skapa en."
+
+msgid "No profile picture"
+msgstr "Ingen profilbild"
+
+msgid "No profile picture is currently set."
+msgstr "Ingen profilbild är för närvarande inställd."
+
+msgid "None"
+msgstr "Ingen"
+
+msgid "None (Top-level folder)"
+msgstr "Ingen (toppnivåmapp)"
+
+msgid "None selected"
+msgstr "Ingen vald"
+
+msgid "One or more selected photos were not found."
+msgstr "Ett eller flera valda foton hittades inte."
+
+msgid "Open Navigation Menu"
+msgstr "Öppna navigeringsmeny"
+
+msgid "Open actions for %(name)s"
+msgstr "Öppna åtgärder för %(name)s"
+
+msgid "Original file not found on disk."
+msgstr "Originalfilen hittades inte på disken."
+
+msgid "PARENT FOLDER (OPTIONAL)"
+msgstr "ÖVERORDNAD MAPP (VALFRI)"
+
+msgid "PARENT FOLDER:"
+msgstr "ÖVERORDNAD MAPP:"
+
+msgid "PERMANENTLY DELETE ACCOUNT"
+msgstr "RADERA KONTO PERMANENT"
+
+msgid "PHOTO DETAILS"
+msgstr "FOTODETALJER"
+
+msgid "PREV"
+msgstr "FÖREGÅENDE"
+
+msgid "PROFILE PICTURE"
+msgstr "PROFILBILD"
+
+msgid "Page %(page)s"
+msgstr "Sida %(page)s"
+
+msgid "Pagination"
+msgstr "Sidnumrering"
+
+msgid "Parent and child folders must belong to the same user."
+msgstr "Över- och underordnade mappar måste tillhöra samma användare."
+
+msgid "Password"
+msgstr "Lösenord"
+
+msgid "Permanently delete your account and all uploaded photos, folders, tags, preferences, and profile picture. This action is irreversible and requires a separate confirmation step with your current password."
+msgstr "Radera ditt konto och alla uppladdade foton, mappar, taggar, inställningar och profilbild permanent. Denna åtgärd kan inte ångras och kräver en separat bekräftelse med ditt nuvarande lösenord."
+
+msgid "Photo Info & Tags (I)"
+msgstr "Fotoinfo & taggar (I)"
+
+msgid "Please correct the errors below."
+msgstr "Rätta till felen nedan."
+
+msgid "Please provide a valid folder name."
+msgstr "Ange ett giltigt mappnamn."
+
+msgid "Please select an image file to upload."
+msgstr "Välj en bildfil att ladda upp."
+
+msgid "Previous page"
+msgstr "Föregående sida"
+
+msgid "Previous photo"
+msgstr "Föregående foto"
+
+msgid "Previous photo (Left Arrow)"
+msgstr "Föregående foto (vänsterpil)"
+
+msgid "Profile picture dimensions must not exceed %(max_w)dx%(max_h)d pixels."
+msgstr "Profilbildens dimensioner får inte överskrida %(max_w)dx%(max_h)d pixlar."
+
+msgid "Profile picture must be 5 MB or smaller."
+msgstr "Profilbilden måste vara 5 MB eller mindre."
+
+msgid "Profile picture must be at least %(min_w)dx%(min_h)d pixels."
+msgstr "Profilbilden måste vara minst %(min_w)dx%(min_h)d pixlar."
+
+msgid "REMOVE PICTURE"
+msgstr "TA BORT BILD"
+
+msgid "RENAME"
+msgstr "BYT NAMN"
+
+msgid "RENAME FOLDER"
+msgstr "BYT NAMN PÅ MAPP"
+
+msgid "REPLACE PICTURE"
+msgstr "ERSÄTT BILD"
+
+msgid "RESET"
+msgstr "ÅTERSTÄLL"
+
+msgid "Register — Sane Gallery"
+msgstr "Registrera — Sane Gallery"
+
+msgid "Remove from favourites"
+msgstr "Ta bort från favoriter"
+
+msgid "Rename"
+msgstr "Byt namn"
+
+msgid "Required. 150 characters or fewer. Letters, digits and @/./+/-/_ only."
+msgstr "Obligatoriskt. Högst 150 tecken. Endast bokstäver, siffror och @/./+/-/_."
+
+msgid "Reset View & Transforms"
+msgstr "Återställ vy och omvandlingar"
+
+msgid "Rotate Clockwise (+90°)"
+msgstr "Rotera medurs (+90°)"
+
+msgid "Rotate Counter-Clockwise (-90°)"
+msgstr "Rotera moturs (-90°)"
+
+msgid "SAVE DESCRIPTION"
+msgstr "SPARA BESKRIVNING"
+
+msgid "SEARCH MEDIA & FOLDERS"
+msgstr "SÖK MEDIA & MAPPAR"
+
+msgid "SEARCH RESULTS"
+msgstr "SÖKRESULTAT"
+
+msgid "SELECT"
+msgstr "VÄLJ"
+
+msgid "SELECT ALL"
+msgstr "VÄLJ ALLA"
+
+msgid "SELECT IMAGE"
+msgstr "VÄLJ BILD"
+
+msgid "SIGN IN"
+msgstr "LOGGA IN"
+
+msgid "SIZE"
+msgstr "STORLEK"
+
+msgid "SUBFOLDERS"
+msgstr "UNDERMAPPAR"
+
+msgid "SWITCH THEME"
+msgstr "BYT TEMA"
+
+msgid "Sane Gallery"
+msgstr "Sane Gallery"
+
+msgid "Search"
+msgstr "Sök"
+
+msgid "Search folders and media by name, description or tag"
+msgstr "Sök mappar och media efter namn, beskrivning eller tagg"
+
+msgid "Search scope"
+msgstr "Sökomfång"
+
+msgid "Select %(filename)s"
+msgstr "Välj %(filename)s"
+
+msgid "Select a folder in the sidebar to inspect its media."
+msgstr "Välj en mapp i sidopanelen för att visa dess media."
+
+msgid "Selected parent folder does not exist."
+msgstr "Den valda överordnade mappen finns inte."
+
+msgid "Selected parent folder must be saved first."
+msgstr "Den valda överordnade mappen måste sparas först."
+
+msgid "Showing %(limit)s of %(total)s folders."
+msgstr "Visar %(limit)s av %(total)s mappar."
+
+msgid "Sign In"
+msgstr "Logga in"
+
+msgid "Sign Out"
+msgstr "Logga ut"
+
+msgid "Sign in to your private photo workspace"
+msgstr "Logga in i ditt privata fotoarbetsområde"
+
+msgid "Signed in as <strong>%(username)s</strong>"
+msgstr "Inloggad som <strong>%(username)s</strong>"
+
+msgid "Sort Options"
+msgstr "Sorteringsalternativ"
+
+msgid "Subfolders"
+msgstr "Undermappar"
+
+msgid "Superuser must have is_staff=True."
+msgstr "Superanvändaren måste ha is_staff=True."
+
+msgid "Superuser must have is_superuser=True."
+msgstr "Superanvändaren måste ha is_superuser=True."
+
+msgid "Supports JPEG, PNG, GIF, and camera RAW (.CR2, .NEF, .ARW, .DNG, .ORF, .RW2, .RAF)"
+msgstr "Stöder JPEG, PNG, GIF och kamera-RAW (.CR2, .NEF, .ARW, .DNG, .ORF, .RW2, .RAF)"
+
+msgid "Swedish"
+msgstr "Svenska"
+
+msgid "TAGS"
+msgstr "TAGGAR"
+
+msgid "THIS FOLDER & SUBFOLDERS"
+msgstr "DENNA MAPP & UNDERMAPPAR"
+
+msgid "THIS FOLDER ONLY"
+msgstr "ENDAST DENNA MAPP"
+
+msgid "TYPE \"%(username)s\" TO CONFIRM"
+msgstr "SKRIV \"%(username)s\" FÖR ATT BEKRÄFTA"
+
+msgid "The given username must be set"
+msgstr "Det angivna användarnamnet måste anges"
+
+msgid "This username is already taken."
+msgstr "Detta användarnamn är redan upptaget."
+
+msgid "This will permanently delete account <strong>%(username)s</strong> and all folders, photos, tags, and profile data. This cannot be undone."
+msgstr "Detta kommer att permanent radera kontot <strong>%(username)s</strong> och alla mappar, foton, taggar och profildata. Detta kan inte ångras."
+
+msgid "Toggle %(name)s subfolders"
+msgstr "Visa eller dölj undermappar för %(name)s"
+
+msgid "Toggle Favourite (F)"
+msgstr "Växla favorit (F)"
+
+msgid "Toggle Light/Dark Theme"
+msgstr "Växla ljust/mörkt tema"
+
+msgid "Toggle Sidebar"
+msgstr "Visa eller dölj sidopanelen"
+
+msgid "Toggle Theme"
+msgstr "Byt tema"
+
+msgid "Too many failed deletion attempts. Please wait a few minutes before trying again."
+msgstr "För många misslyckade raderingsförsök. Vänta några minuter innan du försöker igen."
+
+msgid "Too many failed password attempts. Please wait a few minutes before trying again."
+msgstr "För många misslyckade lösenordsförsök. Vänta några minuter innan du försöker igen."
+
+msgid "Too many profile picture upload attempts. Please wait a few minutes and try again."
+msgstr "För många försök att ladda upp profilbild. Vänta några minuter och försök igen."
+
+msgid "Too many username change attempts. Please wait a few minutes and try again."
+msgstr "För många försök att byta användarnamn. Vänta några minuter och försök igen."
+
+msgid "Type your username to confirm"
+msgstr "Skriv ditt användarnamn för att bekräfta"
+
+msgid "UPDATE PASSWORD"
+msgstr "UPPDATERA LÖSENORD"
+
+msgid "UPDATE USERNAME"
+msgstr "UPPDATERA ANVÄNDARNAMN"
+
+msgid "UPLOAD"
+msgstr "LADDA UPP"
+
+msgid "UPLOAD FILES"
+msgstr "LADDA UPP FILER"
+
+msgid "UPLOAD MEDIA"
+msgstr "LADDA UPP MEDIA"
+
+msgid "UPLOAD PHOTOS"
+msgstr "LADDA UPP FOTON"
+
+msgid "UPLOAD PICTURE"
+msgstr "LADDA UPP BILD"
+
+msgid "Uncategorized"
+msgstr "Okategoriserad"
+
+msgid "Unknown"
+msgstr "Okänd"
+
+msgid "Unsupported file format '%(ext)s'. Allowed formats: JPEG, PNG, GIF, RAW (.cr2, .nef, .arw, .dng, .orf, .rw2, .raf)"
+msgstr "Filformatet '%(ext)s' stöds inte. Tillåtna format: JPEG, PNG, GIF, RAW (.cr2, .nef, .arw, .dng, .orf, .rw2, .raf)"
+
+msgid "Unsupported image content. Allowed formats: JPEG, PNG, WEBP."
+msgstr "Bildinnehållet stöds inte. Tillåtna format: JPEG, PNG, WEBP."
+
+msgid "Unsupported image extension. Allowed formats: JPEG, PNG, WEBP."
+msgstr "Bildens filändelse stöds inte. Tillåtna format: JPEG, PNG, WEBP."
+
+msgid "Upload some JPEG, PNG, GIF, or camera RAW images to get started."
+msgstr "Ladda upp några JPEG-, PNG-, GIF- eller kamera-RAW-bilder för att komma igång."
+
+msgid "Upload, replace, or remove your avatar. Allowed: JPEG, PNG, WEBP (32×32 to 4096×4096 px, max 5 MB)."
+msgstr "Ladda upp, ersätt eller ta bort din profilbild. Tillåtna: JPEG, PNG, WEBP (32×32 till 4096×4096 px, max 5 MB)."
+
+msgid "Uploaded file is empty."
+msgstr "Den uppladdade filen är tom."
+
+msgid "Username"
+msgstr "Användarnamn"
+
+msgid "Username cannot be empty."
+msgstr "Användarnamnet får inte vara tomt."
+
+msgid "View photo %(filename)s"
+msgstr "Visa foto %(filename)s"
+
+msgid "Welcome to Sane Gallery, %(username)s!"
+msgstr "Välkommen till Sane Gallery, %(username)s!"
+
+msgid "You will remain signed in after updating your password."
+msgstr "Du förblir inloggad efter att du har uppdaterat ditt lösenord."
+
+msgid "Your account and all associated data have been permanently deleted."
+msgstr "Ditt konto och all tillhörande data har raderats permanent."
+
+msgid "Your gallery library is empty. Create a folder and upload photos to inspect your media."
+msgstr "Ditt galleribibliotek är tomt. Skapa en mapp och ladda upp foton för att granska din media."
+
+msgid "Your password has been changed successfully."
+msgstr "Ditt lösenord har ändrats."
+
+msgid "Your profile picture has been removed."
+msgstr "Din profilbild har tagits bort."
+
+msgid "Your profile picture has been updated."
+msgstr "Din profilbild har uppdaterats."
+
+msgid "Your username"
+msgstr "Ditt användarnamn"
+
+msgid "Your username has been updated to '%(username)s'."
+msgstr "Ditt användarnamn har uppdaterats till '%(username)s'."
+
+msgid "ZOOM"
+msgstr "ZOOM"
+
+msgid "Zoom factor"
+msgstr "Zoomfaktor"
+
+msgid "active"
+msgstr "aktiv"
+
+msgid "date joined"
+msgstr "registreringsdatum"
+
+msgid "destination_folder_id must be a positive integer."
+msgstr "destination_folder_id måste vara ett positivt heltal."
+
+msgid "e.g. Raw, Edits, Favorites"
+msgstr "t.ex. Raw, Redigeringar, Favoriter"
+
+msgid "e.g. Trips, Summer2026, Portraits"
+msgstr "t.ex. Resor, Sommar2026, Porträtt"
+
+msgid "image_ids must be a non-empty list of photo IDs."
+msgstr "image_ids måste vara en icke-tom lista med foto-ID:n."
+
+msgid "staff status"
+msgstr "personalstatus"
+
+msgid "unknown"
+msgstr "okänd"
+
+msgid "user"
+msgstr "användare"
+
+msgid "username"
+msgstr "användarnamn"
+
+msgid "users"
+msgstr "användare"
+
+msgid "%(count)d photo"
+msgid_plural "%(count)d photos"
+msgstr[0] "%(count)d foto"
+msgstr[1] "%(count)d foton"
+
+msgid "%(count)d subfolder"
+msgid_plural "%(count)d subfolders"
+msgstr[0] "%(count)d undermapp"
+msgstr[1] "%(count)d undermappar"
+
+msgid "1 photo"
+msgid_plural "%(counter)s photos"
+msgstr[0] "1 foto"
+msgstr[1] "%(counter)s foton"
+
+msgid "Deleted %(count)d photo."
+msgid_plural "Deleted %(count)d photos."
+msgstr[0] "Raderade %(count)d foto."
+msgstr[1] "Raderade %(count)d foton."
+
+msgid "Moved %(count)d photo to '%(folder)s'."
+msgid_plural "Moved %(count)d photos to '%(folder)s'."
+msgstr[0] "Flyttade %(count)d foto till '%(folder)s'."
+msgstr[1] "Flyttade %(count)d foton till '%(folder)s'."
+
+msgid "Successfully uploaded %(count)d image."
+msgid_plural "Successfully uploaded %(count)d images."
+msgstr[0] "%(count)d bild har laddats upp."
+msgstr[1] "%(count)d bilder har laddats upp."

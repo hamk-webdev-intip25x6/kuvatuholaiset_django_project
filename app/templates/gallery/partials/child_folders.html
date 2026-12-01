@@ -1,10 +1,14 @@
-<section class="child-folders-section" aria-label="{% if active_folder %}Subfolders{% else %}Folders{% endif %}">
-  <div class="child-folders-header">{% if active_folder %}SUBFOLDERS{% else %}FOLDERS{% endif %} ({{ child_folders|length }})</div>
+{% load i18n %}
+<section class="child-folders-section" aria-label="{% if is_search_active %}{% trans 'Matching folders' %}{% elif active_folder %}{% trans 'Subfolders' %}{% else %}{% trans 'Folders' %}{% endif %}">
+  <div class="child-folders-header">
+    {% if is_search_active %}{% trans "MATCHING FOLDERS" %}{% elif active_folder %}{% trans "SUBFOLDERS" %}{% else %}{% trans "FOLDERS" %}{% endif %} ({{ child_folders|length }})
+  </div>
   <div class="folder-grid" id="child-folders-grid">
     {% for child in child_folders %}
       <a href="{% url 'gallery:index' %}?folder={{ child.id }}"
-         class="folder-card"
-         data-folder-id="{{ child.id }}">
+         class="folder-card{% if is_search_active %} folder-card-search-result{% endif %}"
+         data-folder-id="{{ child.id }}"
+         data-result-type="folder">
         <span class="folder-card-icon" aria-hidden="true">
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
             <path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"></path>
@@ -12,7 +16,7 @@
         </span>
         <span class="folder-card-body">
           <span class="folder-card-name" title="{{ child.name }}">{{ child.name }}</span>
-          <span class="folder-card-meta">FOLDER &middot; {{ child.photo_count }} PHOTO{{ child.photo_count|pluralize }}</span>
+          <span class="folder-card-meta">{% trans "FOLDER" %} &middot; {% blocktrans count counter=child.photo_count %}1 photo{% plural %}{{ counter }} photos{% endblocktrans %}{% if is_search_active and child.parent %} &middot; {% blocktrans with parent_name=child.parent.name %}IN {{ parent_name }}{% endblocktrans %}{% endif %}</span>
         </span>
         <svg class="folder-card-chevron" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
           <polyline points="9 18 15 12 9 6"></polyline>

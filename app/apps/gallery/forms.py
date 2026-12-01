@@ -1,5 +1,6 @@
 from django import forms
 from django.core.exceptions import ValidationError as DjangoValidationError
+from django.utils.translation import gettext_lazy as _
 from .models import Folder, Photo, Tag, validate_folder_name
 
 
@@ -28,7 +29,7 @@ class MultipleFileField(forms.FileField):
 class PhotoUploadForm(forms.Form):
     files = MultipleFileField(
         required=True,
-        error_messages={'required': 'No files provided for upload.'},
+        error_messages={'required': _('No files provided for upload.')},
     )
     folder = forms.ModelChoiceField(queryset=Folder.objects.none(), required=False)
 
@@ -42,7 +43,7 @@ class FolderForm(forms.ModelForm):
     parent = forms.ModelChoiceField(
         queryset=Folder.objects.none(),
         required=False,
-        empty_label='None (Top-level folder)',
+        empty_label=_('None (Top-level folder)'),
         widget=forms.Select(attrs={'class': 'form-select'}),
     )
 
@@ -52,7 +53,7 @@ class FolderForm(forms.ModelForm):
         widgets = {
             'name': forms.TextInput(attrs={
                 'class': 'form-input',
-                'placeholder': 'Folder name...',
+                'placeholder': _('Folder name...'),
                 'autocomplete': 'off',
             })
         }
@@ -74,6 +75,8 @@ class FolderForm(forms.ModelForm):
         try:
             return validate_folder_name(self.cleaned_data.get('name'))
         except DjangoValidationError as exc:
+            if hasattr(exc, 'error_dict') and 'name' in exc.error_dict:
+                raise forms.ValidationError(exc.error_dict['name'][0])
             msg = exc.message_dict['name'][0] if hasattr(exc, 'message_dict') and 'name' in exc.message_dict else exc.messages[0]
             raise forms.ValidationError(msg)
 
@@ -83,16 +86,19 @@ class FolderForm(forms.ModelForm):
             return None
         owner_id = self.user.id if self.user is not None else self.instance.owner_id
         if owner_id is not None and parent.owner_id != owner_id:
-            raise forms.ValidationError('Parent and child folders must belong to the same user.')
-        if self.instance and self.instance.pk and parent.id == self.instance.pk:
-            raise forms.ValidationError('A folder cannot be its own parent.')
+            raise forms.ValidationError(_('Parent and child folders must belong to the same user.'))
+        if self.instance and self.instance.pk:
+            if parent.id == self.instance.pk:
+                raise forms.ValidationError(_('A folder cannot be its own parent.'))
+            if parent.id in self.instance.get_subtree_folder_ids():
+                raise forms.ValidationError(_('Circular folder ancestry is not allowed.'))
         return parent
 
 
 class PhotoUpdateForm(forms.ModelForm):
     tags_string = forms.CharField(
         required=False,
-        widget=forms.TextInput(attrs={'class': 'form-input', 'placeholder': 'Add tags separated by comma...'})
+        widget=forms.TextInput(attrs={'class': 'form-input', 'placeholder': _('Add tags separated by comma...')})
     )
 
     class Meta:
@@ -102,6 +108,6 @@ class PhotoUpdateForm(forms.ModelForm):
             'description': forms.Textarea(attrs={
                 'class': 'form-textarea',
                 'rows': 3,
-                'placeholder': 'Add a description...'
+                'placeholder': _('Add a description...')
             })
         }

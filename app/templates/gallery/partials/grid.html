@@ -1,13 +1,18 @@
+{% load i18n %}
+{% if is_search_active %}
+  <div class="search-media-header" id="search-media-header">{% trans "MATCHING MEDIA" %} ({{ photos_count }})</div>
+{% endif %}
 <div class="photo-grid" id="main-photo-grid">
   {% for photo in photos %}
     <div class="photo-card"
          data-photo-id="{{ photo.id }}"
+         data-result-type="media"
          data-filename="{{ photo.original_filename }}"
          data-preview-url="{% if photo.file_format == 'GIF' %}{{ photo.original_file.url }}{% elif photo.preview_image %}{{ photo.preview_image.url }}{% else %}{{ photo.original_file.url }}{% endif %}"
          data-favourite="{% if photo.is_favourite %}true{% else %}false{% endif %}"
          tabindex="0"
          role="button"
-         aria-label="View photo {{ photo.original_filename }}">
+         aria-label="{% blocktrans with filename=photo.original_filename %}View photo {{ filename }}{% endblocktrans %}">
       
       <div class="photo-card-thumb-wrap">
         <!-- Selection Control (Visible only in selection mode) -->
@@ -16,8 +21,8 @@
                 role="checkbox"
                 aria-checked="false"
                 data-photo-id="{{ photo.id }}"
-                title="Select {{ photo.original_filename }}"
-                aria-label="Select {{ photo.original_filename }}"
+                title="{% blocktrans with filename=photo.original_filename %}Select {{ filename }}{% endblocktrans %}"
+                aria-label="{% blocktrans with filename=photo.original_filename %}Select {{ filename }}{% endblocktrans %}"
                 hidden>
           <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <polyline points="20 6 9 17 4 12"></polyline>
@@ -37,8 +42,8 @@
         <button type="button"
                 class="photo-card-fav-btn {% if photo.is_favourite %}active{% endif %}"
                 data-photo-id="{{ photo.id }}"
-                title="{% if photo.is_favourite %}Remove from favourites{% else %}Add to favourites{% endif %}"
-                aria-label="{% if photo.is_favourite %}Remove from favourites{% else %}Add to favourites{% endif %}">
+                title="{% if photo.is_favourite %}{% trans 'Remove from favourites' %}{% else %}{% trans 'Add to favourites' %}{% endif %}"
+                aria-label="{% if photo.is_favourite %}{% trans 'Remove from favourites' %}{% else %}{% trans 'Add to favourites' %}{% endif %}">
           <svg class="photo-card-fav-star" width="13" height="13" viewBox="0 0 24 24"
                fill="{% if photo.is_favourite %}currentColor{% else %}none{% endif %}"
                stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
@@ -56,7 +61,7 @@
       <!-- Card Footer -->
       <div class="photo-card-footer">
         <span class="photo-card-name" title="{{ photo.original_filename }}">{{ photo.original_filename }}</span>
-        <span class="photo-card-format-tag">{{ photo.file_format }}</span>
+        <span class="photo-card-format-tag">{{ photo.file_format }}{% if is_search_active and photo.folder %} &middot; {{ photo.folder.name }}{% endif %}</span>
       </div>
     </div>
   {% endfor %}

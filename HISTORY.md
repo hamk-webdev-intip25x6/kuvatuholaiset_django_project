@@ -929,3 +929,128 @@ This log provides a human-readable, chronological record of all changes, directi
 
 ### 3. Rationale & Architecture Decisions (Why It Was Done)
 - **Tokenized Theme Parity:** Migrating the Lightbox and its info drawer from hardcoded `#1b1b1b`/`#f3f3f3`/`#7ca982` values to `tokens.css` variables keeps Dark Mode visually identical while ensuring Light Mode automatically inherits warm-vanilla surfaces and deep-green/charcoal WCAG AA contrast across every control, slider, tag chip, and status message.
+
+
+---
+
+## [2026-12-01] - Scoped Folder & Descendant Search, Materialized Path & Pagination
+
+### 1. User Directive & Intent Reflection
+- **What the user asked:**
+  - Extend search so users can search globally across their library, within a selected folder only, or within a selected folder and all of its descendants.
+  - Ensure strict ownership isolation, clear distinction between matching folder names and matching media in results, preservation of pagination and query parameters across result pages, safe handling of empty queries and invalid folder IDs, ORM-only filtering with justified database indexes (no per-folder recursive queries or Python-side filtering), and documented strategy/limits before implementation.
+
+### 2. Actions Taken (What Was Done)
+1. **Strategy Documentation & Schema/Index Migration (`PLAN.md`, `app/apps/gallery/models.py`, `app/apps/gallery/migrations/0004_folder_tree_path_folder_folder_owner_tree_path_idx_and_more.py`):**
+   - Documented the bounded materialized-path strategy (`Folder.tree_path`, formatted `/<root_id>/.../<self_id>/`, `max_length=255`, `MAX_DEPTH=10`) and index justification in `PLAN.md` before schema edits.
+   - Added `Folder.tree_path`, `Folder._build_tree_path()`, `Folder.get_subtree_queryset()`, automatic atomic `Concat`/`Substr` descendant path synchronization in `Folder.save()`, and migration `0004` with `RunPython` backfill for existing folders.
+   - Added composite indexes `folder_owner_tree_path_idx` (`owner, tree_path`), `folder_owner_name_idx` (`owner, name`), `photo_owner_folder_created_idx` (`owner, folder, -date_created`), `photo_owner_created_idx` (`owner, -date_created`), and `photo_owner_fav_created_idx` (`owner, is_favourite, -date_created`).
+2. **Search & Pagination Service + View (`app/apps/gallery/services/search_service.py`, `app/apps/gallery/views.py`):**
+   - Created `search_service.py` implementing `resolve_folder_context()` (raising `Http404` for non-numeric, `<= 0`, overflow, missing, or cross-user folder IDs), `normalize_search_scope()` (`folder`, `descendants`, `all`), `build_scoped_search_querysets()` (owner-scoped ORM queries across folders and photos), `apply_photo_sorting()` (deterministic ID tie-breaker), `paginate_queryset()` (`Paginator`, default 24 per page), and `build_query_string()`.
+   - Wired `search_service.py` into `index_view` so global search works from Library root and `ALL MEDIA`, and folder search supports both `scope=folder` and `scope=descendants`.
+3. **Search UI, Result Distinction & Pagination Controls (`app/templates/gallery/partials/toolbar.html`, `child_folders.html`, `grid.html`, `empty_state.html`, `pagination.html`, `index.html`, `app/static/js/gallery.js`, `app/static/css/gallery.css`, `app/templates/base.html`):**
+   - Converted toolbar search into `#gallery-search-form` with clear link, `#gallery-search-scope` selector (`THIS FOLDER & SUBFOLDERS` / `THIS FOLDER ONLY`) when inside a folder, submit button, and URL-encoded tab links preserving `q` and `scope`.
+   - Separated search results into `MATCHING FOLDERS` (`data-result-type="folder"`, parent hint) and `MATCHING MEDIA` (`data-result-type="media"`, folder name tag), added `NO MATCHING RESULTS` empty state, and added `pagination.html` preserving search/scope/filter/sort parameters across pages.
+4. **Tests (`app/apps/gallery/tests/test_search_scope.py`):**
+   - Added 9 tests covering global search, current-folder-only (`scope=folder`), nested descendants (`scope=descendants`), folder vs media distinction, sibling/parent exclusion and `/id/` prefix boundaries, cross-user exclusion, empty folder & whitespace queries, invalid/overflow folder IDs, pagination & query preservation, `MAX_DEPTH=10` hierarchy with constant query count (`assertNumQueries(12)`), and subtree reparenting path sync.
+
+### 3. Rationale & Architecture Decisions (Why It Was Done)
+- **Materialized Path (`tree_path`) Over Per-Folder Queries or Raw Recursive CTEs:** Django's ORM cannot express arbitrary-depth adjacency-list traversal portably across SQLite and PostgreSQL without raw SQL or depth-by-depth/per-node queries. Storing `/<id>/.../` paths capped by `MAX_DEPTH=10` allows single-query prefix lookups (`tree_path__startswith`) in pure ORM, avoids `/1/` vs `/10/` prefix collisions via trailing slashes, and maintains strict `owner=user` isolation.
+
+
+---
+
+## [2026-12-01] - Harden Folder Hierarchy Loop Prevention & Normalized Sibling Naming
+
+### 1. User Directive & Intent Reflection
+- **What the user asked:**
+  - Inspect project structure, models/relationships, upload storage flow, folder photo counts, and view synchronicity first.
+  - Ensure the folder hierarchy can never contain loops (no self-parenting, no moving beneath descendants, transactional parent updates, defensive cycle & max-depth bounds on traversals, database FK identity rather than name).
+  - Normalize sibling folder names within the same parent (trimming leading/trailing whitespace, collapsing irrelevant internal whitespace, documenting case-insensitive comparison, enforcing DB-level uniqueness without bloating the schema via KISS).
+
+### 2. Actions Taken (What Was Done)
+1. **Hardened Folder Model & Functional DB Constraints (`app/apps/gallery/models.py`, `app/apps/gallery/migrations/0005_remove_folder_unique_root_folder_name_per_owner_and_more.py`):**
+   - Added `normalize_folder_name()` (`' '.join((raw_name or '').split())`) used by `validate_folder_name()` and `Folder.save()` so leading/trailing and consecutive internal whitespace are collapsed consistently.
+   - Upgraded `unique_root_folder_name_per_owner` and `unique_child_folder_name_per_parent` to functional `Lower('name')` partial `UniqueConstraint`s without adding extra database columns.
+   - Moved `validate_hierarchy()` inside `with transaction.atomic():` in `Folder.save()`, added unsaved-parent rejection, added `Folder.move_to(new_parent)`, and added an explicit `MAX_DEPTH + 2` loop bound in `get_subtree_folder_ids()`'s BFS fallback alongside `visited`.
+2. **Form, View & Client Normalization (`app/apps/gallery/forms.py`, `app/apps/gallery/views.py`, `app/static/js/gallery.js`, `app/templates/base.html`):**
+   - Added explicit descendant subtree check in `FolderForm.clean_parent()`.
+   - Wrapped `folder_create` and `folder_update` saves in `transaction.atomic()` with clean `ValidationError`/`IntegrityError` 400 error responses.
+   - Updated `validateFolderNameClient()` in `gallery.js` to collapse whitespace runs and bumped `gallery.js` cache-busting param to `?v=20261201i`.
+3. **Tests (`app/apps/gallery/tests/test_folder_hierarchy.py`):**
+   - Added tests for DB-level case-insensitive & whitespace-normalized sibling uniqueness, parent/child shared display names with distinct DB IDs, atomic `move_to()` rollback on cycle/unsaved-parent/sibling-collision, defensive traversal termination on injected SQL cycles, and `folder_update` descendant-move/collision rejection.
+
+### 3. Rationale & Architecture Decisions (Why It Was Done)
+- **Functional `Lower('name')` `UniqueConstraint` (KISS):** Enforces case-insensitive sibling uniqueness directly in SQLite and PostgreSQL without adding redundant `normalized_name` columns or bloating the table.
+- **Transactional Validation:** Moving `validate_hierarchy()` inside `Folder.save()`'s `transaction.atomic()` block and wrapping view mutations prevents concurrent requests from interleaving checks and creating parent-child cycles.
+
+
+---
+
+## [2026-12-01] - Recursive Folder Photo Counts in Grid & Tree Views
+
+### 1. User Directive & Intent Reflection
+- **What the user asked:**
+  - Fix folder photo counts in the grid view (and folder tree/cards) so each folder displays the total count of photos stored directly in it plus all nested descendant folders (counting each photo once, empty folders showing `0`).
+  - Avoid per-folder N+1 queries, avoid loading `Photo` objects when only counts are needed, protect traversal against corrupted cyclic data, preserve user authorization boundaries, document performance trade-offs, and ensure counts stay accurate across uploads, failed/retried uploads, deletes, moves, folder moves/deletes, and bulk operations.
+
+### 2. Actions Taken (What Was Done)
+1. **Bottom-Up Recursive Count Aggregation (`app/apps/gallery/services/folder_tree.py`):**
+   - Added `_compute_recursive_counts()` performing iterative post-order traversal with `active_path`, `seen_children`, and `MAX_FOLDER_DEPTH` cycle/depth guards so each folder and photo is counted at most once.
+   - Updated `build_folder_tree()` to aggregate recursive counts from the single `Count('photos')` folder query (`0` extra queries when non-truncated) and expose `recursive_counts` and `folders_flat`.
+   - Added `attach_recursive_photo_counts(user, target_folders)` for truncated trees (`> 500` folders) or independent folder sets, executing 2 owner-scoped SQL aggregate queries (`values_list('id', 'parent_id')` and `Photo.objects...values('folder_id').annotate(c=Count('id'))`) without loading `Photo` models.
+2. **View Wiring (`app/apps/gallery/views.py`):**
+   - Updated `index_view` to reuse `tree_data['recursive_counts']` for `folders` and search `child_folders` (falling back to `attach_recursive_photo_counts()` when truncated), eliminating redundant queries while showing recursive counts on all folder cards.
+3. **Documentation & Tests (`PLAN.md`, `app/apps/gallery/tests/test_recursive_counts.py`):**
+   - Documented the dynamic aggregation trade-off vs maintained counters in `PLAN.md` and `folder_tree.py`.
+   - Added comprehensive tests covering nested `main1 -> child1 -> child2` totals (`10` and `14`), empty folders (`0`), `MAX_DEPTH=10` hierarchies, truncated trees, constant query counts, corrupted SQL cycles, cross-user isolation, and updates after uploads, failed/retried uploads, single/bulk photo moves, single/bulk photo deletes, folder creation/deletion, and moving a folder subtree.
+
+### 3. Rationale & Architecture Decisions (Why It Was Done)
+- **Dynamic Single-Pass Aggregation Over Maintained Counters:** Computing recursive counts from SQL `Count` aggregates avoids adding extra schema columns and eliminates stale count drift on failed uploads, retries, or bulk/folder moves, while keeping total query count constant (`O(1)` queries regardless of folder count or hierarchy depth).
+
+
+---
+
+## [2026-12-01] - Replace `GO` Text Button with Left-Side Search Icon Submit Button
+
+### 1. User Directive & Intent Reflection
+- **What the user asked:**
+  - Replace the `GO` search submit button with a search icon button positioned directly on the left side of the search input field.
+
+### 2. Actions Taken (What Was Done)
+1. **Toolbar Markup (`app/templates/gallery/partials/toolbar.html`):**
+   - Moved `#gallery-search-submit-btn` (`type="submit"`, `aria-label="Search"`) to the left side of `#gallery-search-input` inside `.search-wrapper`, rendering the magnifying-glass SVG icon instead of `GO` and removing the redundant static `.search-icon`.
+2. **Styling & Cache Busting (`app/static/css/gallery.css`, `app/templates/base.html`):**
+   - Styled `.search-submit-btn` as a compact icon button (`30x30px` desktop, `36px` mobile min-height) with hover/focus states, adjusted `.search-input` padding/width (`195px`, `235px` on focus) so the placeholder fits cleanly, and bumped `gallery.css` query string to `?v=20261201j`.
+
+### 3. Rationale & Architecture Decisions (Why It Was Done)
+- **Clean Studio Layout + Multimodal Accessibility:** Placing the magnifying-glass `<button type="submit">` directly on the left of the search field avoids duplicating icons or cluttering the right side with `GO`, while keeping mouse, touch, and keyboard search submission intact.
+
+
+---
+
+## [2026-12-01] - Django Internationalization & Localization (English, Finnish, Swedish)
+
+### 1. User Directive & Intent Reflection
+- **What the user asked:**
+  - Add built-in Django i18n/l10n supporting English (`en`), Finnish (`fi`), and Swedish (`sv`), structured so additional languages can be added easily.
+  - Configure `LocaleMiddleware`, Django's built-in language selection view (`set_language`), `gettext`/`gettext_lazy`/`ngettext` in Python, `{% trans %}`/`{% blocktrans %}` (with pluralization for photo counts like `"1 photo"` vs `"10 photos"`) in templates, and translatable JS messages without a JS framework.
+  - Provide an accessible language selector (globe icon + visible label, showing current language, keyboard accessible, mobile-friendly, flag-free, safe `next` return URL without open redirects) in the main navbar, sign-in view, and registration view, while keeping user-defined DB strings untranslated.
+
+### 2. Actions Taken (What Was Done)
+1. **Settings & URL Routing (`app/config/settings/base.py`, `app/config/urls.py`):**
+   - Set `LANGUAGE_CODE = 'en'`, `LANGUAGES = [('en', _('English')), ('fi', _('Finnish')), ('sv', _('Swedish'))]`, `LOCALE_PATHS = [BASE_DIR / 'locale']`, inserted `LocaleMiddleware` after `SessionMiddleware` and before `CommonMiddleware`, and added `django.template.context_processors.i18n`.
+   - Mounted `/i18n/` (`django.conf.urls.i18n`) and `/jsi18n/` (`JavaScriptCatalog`) in `app/config/urls.py`.
+2. **Accessible Language Selector (`app/templates/partials/language_selector.html`, `app/static/css/gallery.css`):**
+   - Created a reusable CSRF-protected POST selector with a globe SVG icon, visible `Language` label, native `<select>` displaying local language names + codes (`English (EN)`, `Suomi (FI)`, `Svenska (SV)`), `<noscript>` fallback submit button, focus-visible styling, and `next={{ request.get_full_path }}`.
+   - Integrated into desktop header and mobile burger drawer (`header.html`), login (`accounts/login.html`), registration (`accounts/register.html`), account settings (`accounts/settings.html`), and account delete confirmation (`accounts/confirm_delete.html`).
+3. **Python, Templates & Vanilla JS Marking:**
+   - Updated `accounts/{models,forms,views}.py`, `gallery/{models,forms,views}.py`, and `gallery/services/{image_processor,search_service}.py` to use `gettext`/`gettext_lazy`/`ngettext` (using Django error codes in `_folder_form_error_message()` so folder error routing stays language-independent).
+   - Updated `base.html` (`<html lang="{{ LANGUAGE_CODE }}">`, `javascript-catalog` `<script>`), `accounts/*.html`, and `gallery/**/*.html` to use `{% trans %}` and `{% blocktrans count ... %}` (translating `"1 photo"` / `"%(counter)s photos"` across sidebar footer, subfolder cards, and toolbar while keeping user-defined folder/photo/tag/username data untouched).
+   - Updated `app/static/js/gallery.js` and `app/static/js/viewer.js` to use `window.gettext`, `window.ngettext`, and `window.interpolate` with safe fallbacks for navigation, folder CRUD, upload progress/errors, bulk actions, and lightbox labels.
+4. **Locale Message Files, Pure-Python Compiler & Tests (`app/locale/`, `app/compile_locales.py`, `app/apps/gallery/tests/test_i18n.py`):**
+   - Authored complete Finnish (`fi`) and Swedish (`sv`) catalogs (`django.po` and `djangojs.po`) including `Plural-Forms: nplurals=2; plural=(n != 1);` and compiled them to `.mo` via `app/compile_locales.py`.
+   - Added automated tests in `app/apps/gallery/tests/test_i18n.py` verifying configuration, selector accessibility on navbar/login/register, CSRF & open-redirect protection on `/i18n/setlang/`, query preservation, `fi`/`sv` UI & validation translations, singular/plural photo counts, `/jsi18n/` catalog output, and untranslated user data preservation.
+
+### 3. Rationale & Architecture Decisions (Why It Was Done)
+- **Built-In Django Stack & Zero Extra Dependencies:** `LocaleMiddleware` + `set_language` + `JavaScriptCatalog` keep authentication, CSRF, and open-redirect hardening (`url_has_allowed_host_and_scheme`) handled by Django core without third-party JS or translation frameworks, while `LOCALE_PATHS` and `app/compile_locales.py` allow future languages to be added cleanly on any OS.

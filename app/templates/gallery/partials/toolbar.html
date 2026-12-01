@@ -1,11 +1,12 @@
+{% load i18n %}
 <!-- Primary Toolbar (Breadcrumb, Search, Sort) -->
 <div class="toolbar-primary">
   <!-- Breadcrumb -->
-  <nav class="breadcrumb-trail" aria-label="Breadcrumb">
-    <a href="{% url 'gallery:index' %}" class="breadcrumb-root" draggable="false">LIBRARY</a>
+  <nav class="breadcrumb-trail" aria-label="{% trans 'Breadcrumb' %}">
+    <a href="{% url 'gallery:index' %}" class="breadcrumb-root" draggable="false">{% trans "LIBRARY" %}</a>
     {% if all_media_mode %}
       <span class="breadcrumb-separator" aria-hidden="true">&gt;</span>
-      <span class="breadcrumb-current">ALL MEDIA</span>
+      <span class="breadcrumb-current">{% trans "ALL MEDIA" %}</span>
     {% elif active_folder %}
       {% for ancestor in active_folder_ancestors %}
         <span class="breadcrumb-separator" aria-hidden="true">&gt;</span>
@@ -16,26 +17,70 @@
       {% endfor %}
       <span class="breadcrumb-separator" aria-hidden="true">&gt;</span>
       <span class="breadcrumb-current" data-folder-id="{{ active_folder.id }}">{{ active_folder.name|upper }}</span>
+    {% elif is_search_active %}
+      <span class="breadcrumb-separator" aria-hidden="true">&gt;</span>
+      <span class="breadcrumb-current">{% trans "SEARCH RESULTS" %}</span>
     {% else %}
       <span class="breadcrumb-separator" aria-hidden="true">&gt;</span>
-      <span class="breadcrumb-current">CHOOSE A FOLDER</span>
+      <span class="breadcrumb-current">{% trans "CHOOSE A FOLDER" %}</span>
     {% endif %}
   </nav>
 
   <!-- Right Controls -->
   <div class="toolbar-controls">
-    <!-- Search Input -->
-    <div class="search-wrapper">
-      <svg class="search-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-        <circle cx="11" cy="11" r="8"></circle>
-        <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
-      </svg>
-      <input type="text" id="gallery-search-input" class="search-input" placeholder="FILTER MEDIA" value="{{ q }}" aria-label="Filter media by name, description or tag">
-    </div>
+    <!-- Search Form -->
+    <form method="get" action="{% url 'gallery:index' %}" class="search-form" id="gallery-search-form" role="search">
+      {% if active_folder %}
+        <input type="hidden" name="folder" value="{{ active_folder.id }}">
+      {% elif all_media_mode %}
+        <input type="hidden" name="folder" value="all">
+      {% endif %}
+      {% if favourite_filter %}
+        <input type="hidden" name="favourite" value="{{ favourite_filter }}">
+      {% endif %}
+      {% if tag_filter %}
+        <input type="hidden" name="tag" value="{{ tag_filter }}">
+      {% endif %}
+      <input type="hidden" name="sort" value="{{ sort_by }}">
+      <input type="hidden" name="direction" value="{{ direction }}">
+
+      <div class="search-wrapper">
+        <button type="submit" class="search-submit-btn" id="gallery-search-submit-btn" title="{% trans 'Search' %}" aria-label="{% trans 'Search' %}">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="11" cy="11" r="8"></circle>
+            <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+          </svg>
+        </button>
+        <input type="text"
+               id="gallery-search-input"
+               name="q"
+               class="search-input"
+               placeholder="{% trans 'SEARCH MEDIA & FOLDERS' %}"
+               value="{{ q }}"
+               aria-label="{% trans 'Search folders and media by name, description or tag' %}">
+        {% if q %}
+          <a href="{% url 'gallery:index' %}{% if clear_search_query %}?{{ clear_search_query }}{% endif %}"
+             class="search-clear-btn"
+             id="gallery-search-clear-btn"
+             title="{% trans 'Clear search' %}"
+             aria-label="{% trans 'Clear search' %}">&times;</a>
+        {% endif %}
+      </div>
+
+      {% if active_folder %}
+        <select id="gallery-search-scope"
+                name="scope"
+                class="search-scope-select"
+                aria-label="{% trans 'Search scope' %}">
+          <option value="descendants" {% if search_scope == 'descendants' %}selected{% endif %}>{% trans "THIS FOLDER & SUBFOLDERS" %}</option>
+          <option value="folder" {% if search_scope == 'folder' %}selected{% endif %}>{% trans "THIS FOLDER ONLY" %}</option>
+        </select>
+      {% endif %}
+    </form>
 
     <!-- Sort Menu Toggle & Dropdown -->
     <div class="sort-menu-container">
-      <button type="button" class="sort-toggle-btn" id="sort-menu-btn" title="Sort Options" aria-label="Sort Options">
+      <button type="button" class="sort-toggle-btn" id="sort-menu-btn" title="{% trans 'Sort Options' %}" aria-label="{% trans 'Sort Options' %}">
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
           <line x1="4" y1="6" x2="20" y2="6"></line>
           <line x1="4" y1="12" x2="14" y2="12"></line>
@@ -45,17 +90,17 @@
 
       <!-- Sort Dropdown Menu (Matches Studio Reference) -->
       <div class="sort-dropdown" id="sort-dropdown-menu">
-        <a href="#" class="sort-option {% if sort_by == 'name' %}active{% endif %}" data-sort="name">NAME</a>
-        <a href="#" class="sort-option {% if sort_by == 'date_created' %}active{% endif %}" data-sort="date_created">DATE CREATED</a>
-        <a href="#" class="sort-option {% if sort_by == 'date_modified' %}active{% endif %}" data-sort="date_modified">DATE MODIFIED</a>
-        <a href="#" class="sort-option {% if sort_by == 'metadata_date' %}active{% endif %}" data-sort="metadata_date">METADATA DATE</a>
-        <a href="#" class="sort-option {% if sort_by == 'size' %}active{% endif %}" data-sort="size">SIZE</a>
+        <a href="#" class="sort-option {% if sort_by == 'name' %}active{% endif %}" data-sort="name">{% trans "NAME" %}</a>
+        <a href="#" class="sort-option {% if sort_by == 'date_created' %}active{% endif %}" data-sort="date_created">{% trans "DATE CREATED" %}</a>
+        <a href="#" class="sort-option {% if sort_by == 'date_modified' %}active{% endif %}" data-sort="date_modified">{% trans "DATE MODIFIED" %}</a>
+        <a href="#" class="sort-option {% if sort_by == 'metadata_date' %}active{% endif %}" data-sort="metadata_date">{% trans "METADATA DATE" %}</a>
+        <a href="#" class="sort-option {% if sort_by == 'size' %}active{% endif %}" data-sort="size">{% trans "SIZE" %}</a>
         
         <div class="sort-divider"></div>
 
         <div class="sort-direction-row">
-          <button type="button" class="sort-dir-btn {% if direction == 'asc' %}active{% endif %}" data-dir="asc">ASCENDING</button>
-          <button type="button" class="sort-dir-btn {% if direction == 'desc' %}active{% endif %}" data-dir="desc">DESCENDING</button>
+          <button type="button" class="sort-dir-btn {% if direction == 'asc' %}active{% endif %}" data-dir="asc">{% trans "ASCENDING" %}</button>
+          <button type="button" class="sort-dir-btn {% if direction == 'desc' %}active{% endif %}" data-dir="desc">{% trans "DESCENDING" %}</button>
         </div>
       </div>
     </div>
@@ -65,8 +110,8 @@
 <!-- Secondary Toolbar: Favourites & All Tabs + Items Counter -->
 <div class="toolbar-secondary">
   <!-- Tabs on top of the image thumbnail list -->
-  <div class="gallery-tabs-container" role="tablist" aria-label="Media filter tabs">
-    <a href="?{% if active_folder %}folder={{ active_folder.id }}&{% elif all_media_mode %}folder=all&{% endif %}{% if q %}q={{ q }}&{% endif %}{% if tag_filter %}tag={{ tag_filter }}&{% endif %}sort={{ sort_by }}&direction={{ direction }}"
+  <div class="gallery-tabs-container" role="tablist" aria-label="{% trans 'Media filter tabs' %}">
+    <a href="?{% if active_folder %}folder={{ active_folder.id }}&{% elif all_media_mode %}folder=all&{% endif %}{% if q %}q={{ q|urlencode }}&{% endif %}{% if active_folder and search_scope %}scope={{ search_scope }}&{% endif %}{% if tag_filter %}tag={{ tag_filter|urlencode }}&{% endif %}sort={{ sort_by }}&direction={{ direction }}"
        class="gallery-tab {% if not favourite_filter %}active{% endif %}"
        role="tab"
        id="tab-all-media"
@@ -76,13 +121,13 @@
         <circle cx="8.5" cy="8.5" r="1.5"></circle>
         <polyline points="21 15 16 10 5 21"></polyline>
       </svg>
-      <span>ALL</span>
-      {% if active_folder or all_media_mode %}
+      <span>{% trans "ALL" %}</span>
+      {% if active_folder or all_media_mode or is_search_active %}
         <span class="tab-badge" id="tab-all-count">{{ tab_all_count }}</span>
       {% endif %}
     </a>
 
-    <a href="?{% if active_folder %}folder={{ active_folder.id }}&{% elif all_media_mode %}folder=all&{% endif %}{% if q %}q={{ q }}&{% endif %}{% if tag_filter %}tag={{ tag_filter }}&{% endif %}favourite=1&sort={{ sort_by }}&direction={{ direction }}"
+    <a href="?{% if active_folder %}folder={{ active_folder.id }}&{% elif all_media_mode %}folder=all&{% endif %}{% if q %}q={{ q|urlencode }}&{% endif %}{% if active_folder and search_scope %}scope={{ search_scope }}&{% endif %}{% if tag_filter %}tag={{ tag_filter|urlencode }}&{% endif %}favourite=1&sort={{ sort_by }}&direction={{ direction }}"
        class="gallery-tab {% if favourite_filter %}active{% endif %}"
        role="tab"
        id="tab-favourites"
@@ -90,8 +135,8 @@
       <svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor" stroke="currentColor" stroke-width="2">
         <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"></polygon>
       </svg>
-      <span>FAVOURITES</span>
-      {% if active_folder or all_media_mode %}
+      <span>{% trans "FAVOURITES" %}</span>
+      {% if active_folder or all_media_mode or is_search_active %}
         <span class="tab-badge" id="tab-fav-count">{{ tab_fav_count }}</span>
       {% endif %}
     </a>
@@ -99,48 +144,48 @@
 
   <div class="toolbar-secondary-right">
     {% if photos %}
-      <span class="selection-count-text" id="photo-selection-count" aria-live="polite" hidden>0 SELECTED</span>
+      <span class="selection-count-text" id="photo-selection-count" aria-live="polite" hidden>{% trans "0 SELECTED" %}</span>
       <button type="button"
               class="selection-toggle-btn"
               id="photo-select-mode-btn"
               aria-pressed="false">
-        SELECT
+        {% trans "SELECT" %}
       </button>
       <button type="button"
               class="selection-action-btn"
               id="photo-select-all-btn"
               aria-pressed="false"
               hidden>
-        SELECT ALL
+        {% trans "SELECT ALL" %}
       </button>
       <button type="button"
               class="selection-action-btn"
               id="photo-clear-all-btn"
               hidden
               disabled>
-        CLEAR ALL
+        {% trans "CLEAR ALL" %}
       </button>
       <button type="button"
               class="selection-move-btn"
               id="photo-move-selected-btn"
               hidden
               disabled>
-        MOVE SELECTED
+        {% trans "MOVE SELECTED" %}
       </button>
       <button type="button"
               class="selection-delete-btn"
               id="photo-delete-selected-btn"
               hidden
               disabled>
-        DELETE SELECTED
+        {% trans "DELETE SELECTED" %}
       </button>
       <button type="button"
               class="selection-cancel-btn"
               id="photo-select-cancel-btn"
               hidden>
-        CANCEL
+        {% trans "CANCEL" %}
       </button>
     {% endif %}
-    <span class="items-count-text">{{ photos_count }} ITEMS</span>
+    <span class="items-count-text" style="text-transform: uppercase;">{% blocktrans count counter=photos_count %}1 photo{% plural %}{{ counter }} photos{% endblocktrans %}</span>
   </div>
 </div>

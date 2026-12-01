@@ -315,7 +315,7 @@ class UploadValidationAndAuthTests(TestCase):
                 )
                 self.assertEqual(resp.status_code, 200)
                 self.assertRedirects(resp, f"{self.index_url}?folder={self.folder.id}")
-                self.assertContains(resp, 'Successfully uploaded 1 image(s).')
+                self.assertContains(resp, 'Successfully uploaded 1 image.')
                 self.assertEqual(Photo.objects.filter(owner=self.user, folder=self.folder).count(), 1)
 
     def test_upload_without_valid_csrf_token_rejected_with_403(self):

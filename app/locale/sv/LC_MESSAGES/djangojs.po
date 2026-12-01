@@ -1,0 +1,249 @@
+# Sane Gallery translation catalog
+msgid ""
+msgstr ""
+"Project-Id-Version: Sane Gallery\n"
+"Report-Msgid-Bugs-To: \n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Language: sv\n"
+"Plural-Forms: nplurals=2; plural=(n != 1);\n"
+
+msgid "%(count)s SELECTED"
+msgstr "%(count)s VALDA"
+
+msgid "%(message)s (HTTP %(status)s)."
+msgstr "%(message)s (HTTP %(status)s)."
+
+msgid "... and %(count)s more."
+msgstr "... och %(count)s till."
+
+msgid "Actions for %(name)s"
+msgstr "Åtgärder för %(name)s"
+
+msgid "Add child folder"
+msgstr "Lägg till undermapp"
+
+msgid "Add to favourites"
+msgstr "Lägg till i favoriter"
+
+msgid "Are you sure you want to delete \"%(filename)s\"?"
+msgstr "Är du säker på att du vill radera \"%(filename)s\"?"
+
+msgid "Are you sure you want to delete empty folder \"%(name)s\"?"
+msgstr "Är du säker på att du vill radera den tomma mappen \"%(name)s\"?"
+
+msgid "CONFIRM RECURSIVE DELETE"
+msgstr "BEKRÄFTA REKURSIV RADERING"
+
+msgid "CREATE FOLDER"
+msgstr "SKAPA MAPP"
+
+msgid "CREATING..."
+msgstr "SKAPAR..."
+
+msgid "Child folder '%(name)s' created."
+msgstr "Undermappen '%(name)s' skapad."
+
+msgid "DELETE"
+msgstr "RADERA"
+
+msgid "DELETE EVERYTHING"
+msgstr "RADERA ALLT"
+
+msgid "DELETE FOLDER"
+msgstr "RADERA MAPP"
+
+msgid "DELETING..."
+msgstr "RADERAR..."
+
+msgid "Delete"
+msgstr "Radera"
+
+msgid "Delete folder \"%(name)s\"?"
+msgstr "Radera mappen \"%(name)s\"?"
+
+msgid "Expand or collapse subfolders"
+msgstr "Expandera eller fäll ihop undermappar"
+
+msgid "FOLDER"
+msgstr "MAPP"
+
+msgid "FULL-RES ACTIVE"
+msgstr "FULL UPPLÖSNING AKTIV"
+
+msgid "Failed to delete folder."
+msgstr "Det gick inte att radera mappen."
+
+msgid "Failed to delete selected photos"
+msgstr "Det gick inte att radera valda foton"
+
+msgid "Failed to load full-resolution image."
+msgstr "Det gick inte att ladda bilden i full upplösning."
+
+msgid "Failed to move selected photos"
+msgstr "Det gick inte att flytta valda foton"
+
+msgid "Failed to rename folder."
+msgstr "Det gick inte att byta namn på mappen."
+
+msgid "Folder \"%(name)s\" is not empty (%(subfolders)s, %(photos)s). Deleting it will permanently delete all nested subfolders and photos."
+msgstr "Mappen \"%(name)s\" är inte tom (%(subfolders)s, %(photos)s). Om du raderar den tas alla nästlade undermappar och foton bort permanent."
+
+msgid "Folder name cannot be a filesystem path or contain path separators."
+msgstr "Mappnamnet får inte vara en filsökväg eller innehålla sökvägsavgränsare."
+
+msgid "Folder renamed to '%(name)s'."
+msgstr "Mappens namn ändrat till '%(name)s'."
+
+msgid "LOAD FULL-RESOLUTION"
+msgstr "LADDA FULL UPPLÖSNING"
+
+msgid "LOADING FULL-RES..."
+msgstr "LADDAR FULL UPPLÖSNING..."
+
+msgid "MOVE"
+msgstr "FLYTTA"
+
+msgid "MOVING..."
+msgstr "FLYTTAR..."
+
+msgid "Network error creating child folder. Please try again."
+msgstr "Nätverksfel vid skapande av undermapp. Försök igen."
+
+msgid "Network error creating folder. Please try again."
+msgstr "Nätverksfel vid skapande av mapp. Försök igen."
+
+msgid "Network error deleting folder."
+msgstr "Nätverksfel vid radering av mapp."
+
+msgid "Network error deleting selected photos. Please try again."
+msgstr "Nätverksfel vid radering av valda foton. Försök igen."
+
+msgid "Network error moving selected photos. Please try again."
+msgstr "Nätverksfel vid flyttning av valda foton. Försök igen."
+
+msgid "Network error renaming folder. Please try again."
+msgstr "Nätverksfel vid namnbyte av mapp. Försök igen."
+
+msgid "None"
+msgstr "Ingen"
+
+msgid "None selected"
+msgstr "Ingen vald"
+
+msgid "Open actions for %(name)s"
+msgstr "Öppna åtgärder för %(name)s"
+
+msgid "Original image URL is unavailable for this photo."
+msgstr "Originalbildens webbadress är inte tillgänglig för det här fotot."
+
+msgid "Please provide a valid folder name."
+msgstr "Ange ett giltigt mappnamn."
+
+msgid "Please select at least one image file to upload."
+msgstr "Välj minst en bildfil att ladda upp."
+
+msgid "Proceed with recursive deletion?"
+msgstr "Fortsätt med rekursiv radering?"
+
+msgid "RAW originals cannot be rendered directly in the browser. Use Download to open the original file."
+msgstr "RAW-original kan inte visas direkt i webbläsaren. Använd Ladda ner för att öppna originalfilen."
+
+msgid "RENAME"
+msgstr "BYT NAMN"
+
+msgid "RENAMING..."
+msgstr "BYTER NAMN..."
+
+msgid "Remove from favourites"
+msgstr "Ta bort från favoriter"
+
+msgid "Remove tag"
+msgstr "Ta bort tagg"
+
+msgid "Rename"
+msgstr "Byt namn"
+
+msgid "SAVED!"
+msgstr "SPARAD!"
+
+msgid "SUBFOLDERS (%(count)s)"
+msgstr "UNDERMAPPAR (%(count)s)"
+
+msgid "SWITCH TO DARK THEME"
+msgstr "BYT TILL MÖRKT TEMA"
+
+msgid "SWITCH TO LIGHT THEME"
+msgstr "BYT TILL LJUST TEMA"
+
+msgid "Sane Gallery"
+msgstr "Sane Gallery"
+
+msgid "Security verification (CSRF) failed. Please refresh the page and try again."
+msgstr "Säkerhetsverifieringen (CSRF) misslyckades. Ladda om sidan och försök igen."
+
+msgid "Select at least one photo to delete."
+msgstr "Välj minst ett foto att radera."
+
+msgid "Select at least one photo to move."
+msgstr "Välj minst ett foto att flytta."
+
+msgid "Selected parent folder does not exist."
+msgstr "Den valda överordnade mappen finns inte."
+
+msgid "Subfolders"
+msgstr "Undermappar"
+
+msgid "The original image could not be decoded by the browser."
+msgstr "Originalbilden kunde inte avkodas av webbläsaren."
+
+msgid "Toggle %(name)s subfolders"
+msgstr "Visa eller dölj undermappar för %(name)s"
+
+msgid "UPLOAD FILES"
+msgstr "LADDA UPP FILER"
+
+msgid "UPLOADING..."
+msgstr "LADDAR UPP..."
+
+msgid "Unable to load full-resolution image (HTTP %(status)s)."
+msgstr "Det gick inte att ladda bilden i full upplösning (HTTP %(status)s)."
+
+msgid "folder"
+msgstr "mapp"
+
+msgid "%(count)s file selected:"
+msgid_plural "%(count)s files selected:"
+msgstr[0] "%(count)s fil vald:"
+msgstr[1] "%(count)s filer valda:"
+
+msgid "%(count)s photo"
+msgid_plural "%(count)s photos"
+msgstr[0] "%(count)s foto"
+msgstr[1] "%(count)s foton"
+
+msgid "%(count)s subfolder"
+msgid_plural "%(count)s subfolders"
+msgstr[0] "%(count)s undermapp"
+msgstr[1] "%(count)s undermappar"
+
+msgid "1 photo"
+msgid_plural "%(count)s photos"
+msgstr[0] "1 foto"
+msgstr[1] "%(count)s foton"
+
+msgid "Deleted %(count)s photo."
+msgid_plural "Deleted %(count)s photos."
+msgstr[0] "Raderade %(count)d foto."
+msgstr[1] "Raderade %(count)d foton."
+
+msgid "Moved %(count)s photo."
+msgid_plural "Moved %(count)s photos."
+msgstr[0] "Flyttade %(count)d foto."
+msgstr[1] "Flyttade %(count)d foton."
+
+msgid "Permanently delete %(count)s selected photo? This removes the original files, previews, and thumbnails from storage and cannot be undone."
+msgid_plural "Permanently delete %(count)s selected photos? This removes the original files, previews, and thumbnails from storage and cannot be undone."
+msgstr[0] "Radera %(count)s valt foto permanent? Detta tar bort originalfiler, förhandsvisningar och miniatyrer från lagringen och kan inte ångras."
+msgstr[1] "Radera %(count)s valda foton permanent? Detta tar bort originalfiler, förhandsvisningar och miniatyrer från lagringen och kan inte ångras."

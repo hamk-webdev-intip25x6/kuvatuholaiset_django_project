@@ -1,16 +1,17 @@
-{% load static %}
+{% load static i18n %}
+{% get_current_language as LANGUAGE_CODE %}
 <!DOCTYPE html>
-<html lang="en"
+<html lang="{{ LANGUAGE_CODE|default:'en' }}"
       data-theme="{{ initial_theme|default:'dark' }}"
       data-user-authenticated="{% if request.user.is_authenticated %}true{% else %}false{% endif %}"
       data-theme-url="{% url 'theme_preference' %}">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=5.0">
-  <title>{% block title %}Sane Gallery{% endblock %}</title>
+  <title>{% block title %}{% trans "Sane Gallery" %}{% endblock %}</title>
   <link rel="icon" type="image/svg+xml" href="{% static 'img/logo.svg' %}?v=20261201a">
   <link rel="stylesheet" href="{% static 'css/tokens.css' %}?v=20261201f">
-  <link rel="stylesheet" href="{% static 'css/gallery.css' %}?v=20261201f">
+  <link rel="stylesheet" href="{% static 'css/gallery.css' %}?v=20261201k">
   <script>
     // Inline theme initializer to prevent flash of unstyled theme
     (function() {
@@ -57,8 +58,9 @@
 
   {% block content %}{% endblock %}
 
-  <script src="{% static 'js/gallery.js' %}?v=20261127p"></script>
-  <script src="{% static 'js/viewer.js' %}?v=20261127h"></script>
+  <script src="{% url 'javascript-catalog' %}"></script>
+  <script src="{% static 'js/gallery.js' %}?v=20261201j"></script>
+  <script src="{% static 'js/viewer.js' %}?v=20261201a"></script>
   {% block extra_js %}{% endblock %}
 </body>
 </html>

@@ -161,6 +161,71 @@ class FolderHierarchyModelAndValidationTests(TestCase):
         for ancestor in created:
             self.assertIn(ancestor.id, option_ids)
 
+    def test_case_insensitive_and_whitespace_normalized_uniqueness_at_model_and_db_levels(self):
+        root = Folder.objects.create(owner=self.user_a, name='  Summer   Trips  ')
+        self.assertEqual(root.name, 'Summer Trips')
+
+        # Irrelevant whitespace and case variations collide in root (even bypassing clean())
+        for dup_name in ('summer trips', 'SUMMER   TRIPS', '  Summer\tTrips  '):
+            with self.assertRaises(IntegrityError):
+                with transaction.atomic():
+                    Folder.objects.create(owner=self.user_a, name=dup_name)
+
+        # Child folders collide case-insensitively and whitespace-normalized under the same parent
+        child = Folder.objects.create(owner=self.user_a, name='Day 1', parent=root)
+        self.assertEqual(child.name, 'Day 1')
+        with self.assertRaises(IntegrityError):
+            with transaction.atomic():
+                Folder.objects.create(owner=self.user_a, name='day   1', parent=root)
+
+        # Parent and child may share the same display name because identities use DB foreign keys
+        same_as_parent = Folder.objects.create(owner=self.user_a, name='Summer Trips', parent=root)
+        self.assertNotEqual(same_as_parent.id, root.id)
+        self.assertEqual(same_as_parent.parent_id, root.id)
+
+    def test_move_to_blocks_cycles_unsaved_parent_and_sibling_collisions_atomically(self):
+        root = Folder.objects.create(owner=self.user_a, name='RootA')
+        child = Folder.objects.create(owner=self.user_a, name='ChildA', parent=root)
+        grand = Folder.objects.create(owner=self.user_a, name='GrandA', parent=child)
+        other_root = Folder.objects.create(owner=self.user_a, name='RootB')
+        Folder.objects.create(owner=self.user_a, name='childa', parent=other_root)
+
+        # Moving beneath self or descendant fails with ValidationError and preserves parent
+        with self.assertRaises(ValidationError):
+            root.move_to(grand)
+        root.refresh_from_db()
+        self.assertIsNone(root.parent_id)
+
+        # Unsaved parent rejected cleanly
+        unsaved = Folder(owner=self.user_a, name='UnsavedParent')
+        with self.assertRaises(ValidationError):
+            child.move_to(unsaved)
+        child.refresh_from_db()
+        self.assertEqual(child.parent_id, root.id)
+
+        # Moving child into other_root where 'childa' already exists fails cleanly and rolls back
+        with self.assertRaises(ValidationError):
+            child.move_to(other_root)
+        child.refresh_from_db()
+        self.assertEqual(child.parent_id, root.id)
+
+    def test_defensive_traversal_terminates_even_if_corrupted_cycle_injected(self):
+        a = Folder.objects.create(owner=self.user_a, name='CycleA')
+        b = Folder.objects.create(owner=self.user_a, name='CycleB', parent=a)
+        # Simulate corrupted DB state via direct SQL UPDATE bypassing save()
+        Folder.objects.filter(pk=a.pk).update(parent=b.pk, tree_path='')
+        Folder.objects.filter(pk=b.pk).update(tree_path='')
+        a.refresh_from_db()
+        b.refresh_from_db()
+
+        # Traversals must terminate cleanly without infinite recursion
+        ancestors = a.get_ancestors()
+        self.assertLessEqual(len(ancestors), Folder.MAX_DEPTH + 2)
+        subtree_ids = a.get_subtree_folder_ids()
+        self.assertEqual(set(subtree_ids), {a.id, b.id})
+        tree_data = build_folder_tree(self.user_a, active_folder=a)
+        self.assertIsInstance(tree_data['tree'], list)
+
 
 class FolderHierarchyViewAndDeletionTests(TestCase):
     def setUp(self):
@@ -727,6 +792,35 @@ class PhotoSelectionModeUiTests(TestCase):
                 page_html = resp_page.content.decode('utf-8')
                 self.assertIn(f'data-folder-id="{parent.id}"', page_html)
                 self.assertIn(f'<span class="breadcrumb-current" data-folder-id="{target.id}">KYOTO SPRING</span>', page_html)
+
+    def test_folder_update_blocks_descendant_move_and_sibling_name_collision(self):
+        root = Folder.objects.create(owner=self.user, name='Archive')
+        child = Folder.objects.create(owner=self.user, name='2025', parent=root)
+        grand = Folder.objects.create(owner=self.user, name='Raw', parent=child)
+        other_root = Folder.objects.create(owner=self.user, name='Exports')
+        Folder.objects.create(owner=self.user, name='2025', parent=other_root)
+
+        update_root_url = reverse('gallery:folder_update', kwargs={'pk': root.id})
+        resp_cycle = self.client.post(
+            update_root_url,
+            {'name': 'Archive', 'parent': grand.id},
+            HTTP_X_REQUESTED_WITH='XMLHttpRequest',
+        )
+        self.assertEqual(resp_cycle.status_code, 400)
+        self.assertFalse(resp_cycle.json()['success'])
+        root.refresh_from_db()
+        self.assertIsNone(root.parent_id)
+
+        update_child_url = reverse('gallery:folder_update', kwargs={'pk': child.id})
+        resp_dup_move = self.client.post(
+            update_child_url,
+            {'name': '  2025  ', 'parent': other_root.id},
+            HTTP_X_REQUESTED_WITH='XMLHttpRequest',
+        )
+        self.assertEqual(resp_dup_move.status_code, 400)
+        self.assertFalse(resp_dup_move.json()['success'])
+        child.refresh_from_db()
+        self.assertEqual(child.parent_id, root.id)
 
     def test_add_child_folder_endpoint_validation_authorization_and_grids(self):
         parent = Folder.objects.create(owner=self.user, name='Projects')

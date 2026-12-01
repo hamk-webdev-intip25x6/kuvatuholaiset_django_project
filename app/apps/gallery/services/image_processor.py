@@ -5,6 +5,7 @@ from datetime import datetime
 from PIL import Image, ImageOps, ExifTags, ImageSequence
 from django.core.files.base import ContentFile
 from django.utils import timezone
+from django.utils.translation import gettext as _
 import rawpy
 import numpy as np
 
@@ -110,7 +111,10 @@ def process_image_file(uploaded_file, filename):
     """
     ext = os.path.splitext(filename)[1].lower()
     if ext not in ALLOWED_EXTENSIONS_MAP:
-        raise ValueError(f"Unsupported file format '{ext}'. Allowed formats: JPEG, PNG, GIF, RAW (.cr2, .nef, .arw, .dng, .orf, .rw2, .raf)")
+        raise ValueError(
+            _("Unsupported file format '%(ext)s'. Allowed formats: JPEG, PNG, GIF, RAW (.cr2, .nef, .arw, .dng, .orf, .rw2, .raf)")
+            % {'ext': ext}
+        )
 
     file_format = ALLOWED_EXTENSIONS_MAP[ext]
     uploaded_file.seek(0)
@@ -142,7 +146,7 @@ def process_image_file(uploaded_file, filename):
                     width, height = base_image.size
                 os.remove(tf_path)
             except Exception as e2:
-                raise ValueError(f"Failed to decode RAW file '{filename}': {str(e2)}")
+                raise ValueError(_("Failed to decode RAW file '%(filename)s': %(error)s") % {'filename': filename, 'error': str(e2)})
 
         # Try extracting EXIF metadata date using exifread
         try:
@@ -156,10 +160,11 @@ def process_image_file(uploaded_file, filename):
 
     elif file_format == 'GIF':
         if file_size == 0:
-            raise ValueError(f"Empty GIF file '{filename}'.")
+            raise ValueError(_("Empty GIF file '%(filename)s'.") % {'filename': filename})
         if file_size > MAX_GIF_BYTES:
             raise ValueError(
-                f"GIF file '{filename}' exceeds the maximum allowed size ({MAX_GIF_BYTES // (1024 * 1024)} MB)."
+                _("GIF file '%(filename)s' exceeds the maximum allowed size (%(max_mb)d MB).")
+                % {'filename': filename, 'max_mb': MAX_GIF_BYTES // (1024 * 1024)}
             )
 
         try:
@@ -167,17 +172,21 @@ def process_image_file(uploaded_file, filename):
             detected_format = (verify_img.format or '').upper()
             verify_img.verify()
         except Exception as e:
-            raise ValueError(f"Corrupt or invalid GIF file '{filename}': {str(e)}")
+            raise ValueError(_("Corrupt or invalid GIF file '%(filename)s': %(error)s") % {'filename': filename, 'error': str(e)})
 
         if detected_format != 'GIF':
-            raise ValueError(f"Invalid GIF content in '{filename}': detected format '{detected_format or 'unknown'}'.")
+            raise ValueError(
+                _("Invalid GIF content in '%(filename)s': detected format '%(detected)s'.")
+                % {'filename': filename, 'detected': detected_format or _('unknown')}
+            )
 
         try:
             gif_img = Image.open(io.BytesIO(raw_bytes))
             width, height = gif_img.size
             if width <= 0 or height <= 0 or width > MAX_GIF_DIMENSION or height > MAX_GIF_DIMENSION:
                 raise ValueError(
-                    f"GIF dimensions ({width}x{height}) exceed the maximum allowed {MAX_GIF_DIMENSION}x{MAX_GIF_DIMENSION}."
+                    _("GIF dimensions (%(width)dx%(height)d) exceed the maximum allowed %(max_dim)dx%(max_dim)d.")
+                    % {'width': width, 'height': height, 'max_dim': MAX_GIF_DIMENSION}
                 )
 
             frame_count = 0
@@ -185,21 +194,22 @@ def process_image_file(uploaded_file, filename):
                 frame_count += 1
                 if frame_count > MAX_GIF_FRAMES:
                     raise ValueError(
-                        f"GIF '{filename}' exceeds the maximum allowed frame count ({MAX_GIF_FRAMES})."
+                        _("GIF '%(filename)s' exceeds the maximum allowed frame count (%(max_frames)d).")
+                        % {'filename': filename, 'max_frames': MAX_GIF_FRAMES}
                     )
                 if width * height * frame_count > MAX_GIF_TOTAL_PIXELS:
-                    raise ValueError(f"GIF '{filename}' exceeds the maximum total decoded pixel budget.")
+                    raise ValueError(_("GIF '%(filename)s' exceeds the maximum total decoded pixel budget.") % {'filename': filename})
                 frame.load()
 
             if frame_count < 1:
-                raise ValueError(f"GIF '{filename}' contains no decodable frames.")
+                raise ValueError(_("GIF '%(filename)s' contains no decodable frames.") % {'filename': filename})
 
             gif_img.seek(0)
             base_image = prepare_rgb_image(gif_img.copy())
         except ValueError:
             raise
         except Exception as e:
-            raise ValueError(f"Corrupt or malformed GIF frames in '{filename}': {str(e)}")
+            raise ValueError(_("Corrupt or malformed GIF frames in '%(filename)s': %(error)s") % {'filename': filename, 'error': str(e)})
 
     else:
         # Standard static bitmap format (JPEG, PNG)
@@ -208,10 +218,10 @@ def process_image_file(uploaded_file, filename):
             detected_format = (verify_img.format or '').upper()
             verify_img.verify()  # verify integrity
         except Exception as e:
-            raise ValueError(f"Corrupt or invalid image file '{filename}': {str(e)}")
+            raise ValueError(_("Corrupt or invalid image file '%(filename)s': %(error)s") % {'filename': filename, 'error': str(e)})
 
         if detected_format != file_format:
-            raise ValueError(f"Invalid {file_format} content in '{filename}'.")
+            raise ValueError(_("Invalid %(format)s content in '%(filename)s'.") % {'format': file_format, 'filename': filename})
 
         # Re-open for processing as verify() damages image state
         base_image = Image.open(io.BytesIO(raw_bytes))

@@ -1,17 +1,18 @@
-<!-- Lightbox Modal Overlay (Matches Screenshot 2026-11-17 153431.png) -->
-<div class="lightbox-modal" id="lightbox-modal" role="dialog" aria-modal="true" aria-label="Image Lightbox Viewer">
+{% load i18n %}
+<!-- Lightbox Modal Overlay -->
+<div class="lightbox-modal" id="lightbox-modal" role="dialog" aria-modal="true" aria-label="{% trans 'Image Lightbox Viewer' %}">
   <!-- Close Button -->
-  <button type="button" class="lightbox-close-btn" id="lightbox-close-btn" title="Close viewer (Esc)" aria-label="Close viewer">
+  <button type="button" class="lightbox-close-btn" id="lightbox-close-btn" title="{% trans 'Close viewer (Esc)' %}" aria-label="{% trans 'Close viewer' %}">
     &times;
   </button>
 
   <!-- Prev / Next Navigation -->
-  <button type="button" class="lightbox-nav-btn lightbox-prev-btn" id="lightbox-prev-btn" title="Previous photo (Left Arrow)" aria-label="Previous photo">
+  <button type="button" class="lightbox-nav-btn lightbox-prev-btn" id="lightbox-prev-btn" title="{% trans 'Previous photo (Left Arrow)' %}" aria-label="{% trans 'Previous photo' %}">
     <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
       <polyline points="15 18 9 12 15 6"></polyline>
     </svg>
   </button>
-  <button type="button" class="lightbox-nav-btn lightbox-next-btn" id="lightbox-next-btn" title="Next photo (Right Arrow)" aria-label="Next photo">
+  <button type="button" class="lightbox-nav-btn lightbox-next-btn" id="lightbox-next-btn" title="{% trans 'Next photo (Right Arrow)' %}" aria-label="{% trans 'Next photo' %}">
     <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
       <polyline points="9 18 15 12 9 6"></polyline>
     </svg>
@@ -31,20 +32,20 @@
     <div class="lightbox-controls-row">
       <!-- Zoom Slider -->
       <div class="lightbox-control-group">
-        <span class="control-label">ZOOM</span>
-        <input type="range" class="range-slider" id="lightbox-zoom-slider" min="1.0" max="4.0" step="0.1" value="1.0" aria-label="Zoom factor">
+        <span class="control-label">{% trans "ZOOM" %}</span>
+        <input type="range" class="range-slider" id="lightbox-zoom-slider" min="1.0" max="4.0" step="0.1" value="1.0" aria-label="{% trans 'Zoom factor' %}">
         <span class="control-readout" id="lightbox-zoom-readout">1.0x</span>
       </div>
 
       <!-- Loupe Slider -->
       <div class="lightbox-control-group">
-        <span class="control-label">LOUPE</span>
-        <input type="range" class="range-slider" id="lightbox-loupe-slider" min="1.0" max="4.0" step="0.2" value="1.0" aria-label="Loupe magnification factor">
+        <span class="control-label">{% trans "LOUPE" %}</span>
+        <input type="range" class="range-slider" id="lightbox-loupe-slider" min="1.0" max="4.0" step="0.2" value="1.0" aria-label="{% trans 'Loupe magnification factor' %}">
         <span class="control-readout" id="lightbox-loupe-readout">1.0x</span>
       </div>
 
       <!-- Rotate CCW -->
-      <button type="button" class="lightbox-btn" id="lightbox-rotate-ccw-btn" title="Rotate Counter-Clockwise (-90°)">
+      <button type="button" class="lightbox-btn" id="lightbox-rotate-ccw-btn" title="{% trans 'Rotate Counter-Clockwise (-90°)' %}">
         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
           <polyline points="1 4 1 10 7 10"></polyline>
           <path d="M3.51 15a9 9 0 1 0 2.13-9.36L1 10"></path>
@@ -52,7 +53,7 @@
       </button>
 
       <!-- Rotate CW -->
-      <button type="button" class="lightbox-btn" id="lightbox-rotate-cw-btn" title="Rotate Clockwise (+90°)">
+      <button type="button" class="lightbox-btn" id="lightbox-rotate-cw-btn" title="{% trans 'Rotate Clockwise (+90°)' %}">
         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
           <polyline points="23 4 23 10 17 10"></polyline>
           <path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"></path>
@@ -60,18 +61,18 @@
       </button>
 
       <!-- Reset -->
-      <button type="button" class="lightbox-btn" id="lightbox-reset-btn" title="Reset View & Transforms">
-        RESET
+      <button type="button" class="lightbox-btn" id="lightbox-reset-btn" title="{% trans 'Reset View & Transforms' %}">
+        {% trans "RESET" %}
       </button>
 
       <!-- Load Full-Resolution Image -->
       <button type="button"
               class="lightbox-btn"
               id="lightbox-fullres-btn"
-              title="Load full-resolution image"
-              aria-label="Load full-resolution image"
+              title="{% trans 'Load full-resolution image' %}"
+              aria-label="{% trans 'Load full-resolution image' %}"
               aria-pressed="false">
-        LOAD FULL-RESOLUTION
+        {% trans "LOAD FULL-RESOLUTION" %}
       </button>
     </div>
 
@@ -83,14 +84,14 @@
       
       <div class="lightbox-actions">
         <!-- Favourite Toggle -->
-        <button type="button" class="lightbox-action-btn" id="lightbox-fav-toggle-btn" title="Toggle Favourite (F)">
+        <button type="button" class="lightbox-action-btn" id="lightbox-fav-toggle-btn" title="{% trans 'Toggle Favourite (F)' %}">
           <svg id="lightbox-fav-star-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
             <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"></polygon>
           </svg>
         </button>
 
         <!-- Info / Tags Drawer Toggle -->
-        <button type="button" class="lightbox-action-btn" id="lightbox-info-toggle-btn" title="Photo Info & Tags (I)">
+        <button type="button" class="lightbox-action-btn" id="lightbox-info-toggle-btn" title="{% trans 'Photo Info & Tags (I)' %}">
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
             <circle cx="12" cy="12" r="10"></circle>
             <line x1="12" y1="16" x2="12" y2="12"></line>
@@ -99,7 +100,7 @@
         </button>
 
         <!-- Download Original -->
-        <a href="#" class="lightbox-action-btn" id="lightbox-download-btn" title="Download original file" download>
+        <a href="#" class="lightbox-action-btn" id="lightbox-download-btn" title="{% trans 'Download original file' %}" download>
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
             <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
             <polyline points="7 10 12 15 17 10"></polyline>
@@ -108,7 +109,7 @@
         </a>
 
         <!-- Delete Photo -->
-        <button type="button" class="lightbox-action-btn" id="lightbox-delete-btn" title="Delete photo" style="color: var(--danger);">
+        <button type="button" class="lightbox-action-btn" id="lightbox-delete-btn" title="{% trans 'Delete photo' %}" style="color: var(--danger);">
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
             <polyline points="3 6 5 6 21 6"></polyline>
             <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path>
@@ -121,62 +122,62 @@
   <!-- Info & Metadata Side Drawer -->
   <div class="lightbox-info-drawer" id="lightbox-info-drawer">
     <div class="drawer-header">
-      <h3 class="drawer-title">PHOTO DETAILS</h3>
+      <h3 class="drawer-title">{% trans "PHOTO DETAILS" %}</h3>
       <button type="button" class="drawer-close" id="drawer-close-btn">&times;</button>
     </div>
 
     <!-- Metadata Section -->
     <div class="metadata-grid">
       <div class="metadata-row">
-        <span class="metadata-key">FOLDER</span>
+        <span class="metadata-key">{% trans "FOLDER" %}</span>
         <span class="metadata-val" id="meta-folder">-</span>
       </div>
       <div class="metadata-row">
-        <span class="metadata-key">FORMAT</span>
+        <span class="metadata-key">{% trans "FORMAT" %}</span>
         <span class="metadata-val" id="meta-format">-</span>
       </div>
       <div class="metadata-row">
-        <span class="metadata-key">DIMENSIONS</span>
+        <span class="metadata-key">{% trans "DIMENSIONS" %}</span>
         <span class="metadata-val" id="meta-dimensions">-</span>
       </div>
       <div class="metadata-row">
-        <span class="metadata-key">FILE SIZE</span>
+        <span class="metadata-key">{% trans "FILE SIZE" %}</span>
         <span class="metadata-val" id="meta-size">-</span>
       </div>
       <div class="metadata-row">
-        <span class="metadata-key">DATE CREATED</span>
+        <span class="metadata-key">{% trans "DATE CREATED" %}</span>
         <span class="metadata-val" id="meta-date-created">-</span>
       </div>
       <div class="metadata-row">
-        <span class="metadata-key">METADATA DATE</span>
+        <span class="metadata-key">{% trans "METADATA DATE" %}</span>
         <span class="metadata-val" id="meta-metadata-date">-</span>
       </div>
       <div class="metadata-row">
-        <span class="metadata-key">DATE MODIFIED</span>
+        <span class="metadata-key">{% trans "DATE MODIFIED" %}</span>
         <span class="metadata-val" id="meta-date-modified">-</span>
       </div>
       <div class="metadata-row">
-        <span class="metadata-key">DATE ADDED</span>
+        <span class="metadata-key">{% trans "DATE ADDED" %}</span>
         <span class="metadata-val" id="meta-date-added">-</span>
       </div>
     </div>
 
     <!-- Description Section -->
     <div class="form-group" style="margin-bottom: 20px;">
-      <label class="form-label">DESCRIPTION</label>
-      <textarea id="drawer-description-input" class="form-textarea" rows="3" placeholder="Add a description..."></textarea>
+      <label class="form-label">{% trans "DESCRIPTION" %}</label>
+      <textarea id="drawer-description-input" class="form-textarea" rows="3" placeholder="{% trans 'Add a description...' %}"></textarea>
       <button type="button" class="btn-solid-accent" id="drawer-desc-save-btn" style="margin-top: 8px; align-self: flex-start;">
-        SAVE DESCRIPTION
+        {% trans "SAVE DESCRIPTION" %}
       </button>
     </div>
 
     <!-- Tags Section -->
     <div class="tags-section">
-      <label class="form-label">TAGS</label>
+      <label class="form-label">{% trans "TAGS" %}</label>
       <div class="tags-container" id="drawer-tags-container"></div>
       <div style="display: flex; gap: 6px; margin-top: 8px;">
-        <input type="text" id="drawer-tag-input" class="form-input" placeholder="New tag..." style="flex: 1;">
-        <button type="button" class="btn-outline-accent" id="drawer-tag-add-btn">ADD</button>
+        <input type="text" id="drawer-tag-input" class="form-input" placeholder="{% trans 'New tag...' %}" style="flex: 1;">
+        <button type="button" class="btn-outline-accent" id="drawer-tag-add-btn">{% trans "ADD" %}</button>
       </div>
     </div>
   </div>

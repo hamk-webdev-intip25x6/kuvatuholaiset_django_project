@@ -7,6 +7,7 @@ from django.db import models
 from django.db.models.signals import post_delete
 from django.dispatch import receiver
 from django.utils import timezone
+from django.utils.translation import gettext_lazy as _
 from gallery.services.storage_service import upload_profile_picture_to
 
 
@@ -17,7 +18,7 @@ class UserManager(BaseUserManager):
 
     def _create_user(self, username, password, **extra_fields):
         if not username:
-            raise ValueError('The given username must be set')
+            raise ValueError(_('The given username must be set'))
         GlobalUserModel = apps.get_model(
             self.model._meta.app_label, self.model._meta.object_name
         )
@@ -38,9 +39,9 @@ class UserManager(BaseUserManager):
         extra_fields.setdefault('is_active', True)
 
         if extra_fields.get('is_staff') is not True:
-            raise ValueError('Superuser must have is_staff=True.')
+            raise ValueError(_('Superuser must have is_staff=True.'))
         if extra_fields.get('is_superuser') is not True:
-            raise ValueError('Superuser must have is_superuser=True.')
+            raise ValueError(_('Superuser must have is_superuser=True.'))
 
         return self._create_user(username, password, **extra_fields)
 
@@ -51,29 +52,29 @@ class User(AbstractBaseUser, PermissionsMixin):
     username_validator = UnicodeUsernameValidator()
 
     username = models.CharField(
-        'username',
+        _('username'),
         max_length=150,
         unique=True,
-        help_text='Required. 150 characters or fewer. Letters, digits and @/./+/-/_ only.',
+        help_text=_('Required. 150 characters or fewer. Letters, digits and @/./+/-/_ only.'),
         validators=[username_validator],
         error_messages={
-            'unique': 'A user with that username already exists.',
+            'unique': _('A user with that username already exists.'),
         },
     )
     is_staff = models.BooleanField(
-        'staff status',
+        _('staff status'),
         default=False,
-        help_text='Designates whether the user can log into this admin site.',
+        help_text=_('Designates whether the user can log into this admin site.'),
     )
     is_active = models.BooleanField(
-        'active',
+        _('active'),
         default=True,
-        help_text=(
+        help_text=_(
             'Designates whether this user should be treated as active. '
             'Unselect this instead of deleting accounts.'
         ),
     )
-    date_joined = models.DateTimeField('date joined', default=timezone.now)
+    date_joined = models.DateTimeField(_('date joined'), default=timezone.now)
 
     objects = UserManager()
 
@@ -81,8 +82,8 @@ class User(AbstractBaseUser, PermissionsMixin):
     REQUIRED_FIELDS = []
 
     class Meta:
-        verbose_name = 'user'
-        verbose_name_plural = 'users'
+        verbose_name = _('user')
+        verbose_name_plural = _('users')
 
     def get_full_name(self):
         return self.username
@@ -102,8 +103,8 @@ class UserPreference(models.Model):
     DEFAULT_THEME = THEME_DARK
 
     THEME_CHOICES = [
-        (THEME_DARK, 'Dark'),
-        (THEME_LIGHT, 'Light'),
+        (THEME_DARK, _('Dark')),
+        (THEME_LIGHT, _('Light')),
     ]
     VALID_THEMES = {THEME_DARK, THEME_LIGHT}
 

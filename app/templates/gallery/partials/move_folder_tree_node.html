@@ -1,3 +1,4 @@
+{% load i18n %}
 {% for node in nodes %}
   <li class="move-folder-node"
       role="treeitem"
@@ -11,8 +12,8 @@
                 data-folder-id="{{ node.folder.id }}"
                 aria-expanded="false"
                 aria-controls="move-folder-children-{{ node.folder.id }}"
-                aria-label="Toggle {{ node.folder.name }} subfolders"
-                title="Expand or collapse subfolders">
+                aria-label="{% blocktrans with name=node.folder.name %}Toggle {{ name }} subfolders{% endblocktrans %}"
+                title="{% trans 'Expand or collapse subfolders' %}">
           <svg class="folder-toggle-chevron" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <polyline points="9 18 15 12 9 6"></polyline>
           </svg>
@@ -31,7 +32,7 @@
         </svg>
         <span class="move-folder-option-name" title="{{ node.full_path }}">{{ node.folder.name }}</span>
         {% if active_folder and active_folder.id == node.folder.id %}
-          <span class="move-folder-current-tag">CURRENT</span>
+          <span class="move-folder-current-tag">{% trans "CURRENT" %}</span>
         {% endif %}
         <span class="move-folder-count">{{ node.photo_count }}</span>
       </button>

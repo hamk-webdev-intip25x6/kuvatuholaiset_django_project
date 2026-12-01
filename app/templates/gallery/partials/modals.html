@@ -1,22 +1,23 @@
+{% load i18n %}
 <!-- Add Folder Modal -->
 <div class="modal-backdrop" id="add-folder-modal" role="dialog" aria-modal="true" aria-labelledby="add-folder-title">
   <div class="modal-card">
     <div class="modal-header">
-      <h3 class="modal-title" id="add-folder-title">CREATE NEW FOLDER</h3>
-      <button type="button" class="modal-close-btn" id="add-folder-close">&times;</button>
+      <h3 class="modal-title" id="add-folder-title">{% trans "CREATE NEW FOLDER" %}</h3>
+      <button type="button" class="modal-close-btn" id="add-folder-close" aria-label="{% trans 'Close' %}">&times;</button>
     </div>
     <form method="post" action="{% url 'gallery:folder_create' %}" id="add-folder-form">
       {% csrf_token %}
       <div class="modal-body">
         <div id="add-folder-error" class="form-error-banner" role="alert" hidden></div>
         <div class="form-group">
-          <label for="folder-name-input" class="form-label">FOLDER NAME</label>
-          <input type="text" name="name" id="folder-name-input" class="form-input" placeholder="e.g. NEWCARPIX, Summer2026, Portraits" required autocomplete="off">
+          <label for="folder-name-input" class="form-label">{% trans "FOLDER NAME" %}</label>
+          <input type="text" name="name" id="folder-name-input" class="form-input" placeholder="{% trans 'e.g. Trips, Summer2026, Portraits' %}" required autocomplete="off">
         </div>
         <div class="form-group">
-          <label for="folder-parent-select" class="form-label">PARENT FOLDER (OPTIONAL)</label>
+          <label for="folder-parent-select" class="form-label">{% trans "PARENT FOLDER (OPTIONAL)" %}</label>
           <select name="parent" id="folder-parent-select" class="form-select">
-            <option value="">None (Top-level folder)</option>
+            <option value="">{% trans "None (Top-level folder)" %}</option>
             {% for opt in folder_options %}
               <option value="{{ opt.id }}">{{ opt.full_path }}</option>
             {% endfor %}
@@ -24,8 +25,8 @@
         </div>
       </div>
       <div class="modal-footer">
-        <button type="button" class="btn-secondary" id="add-folder-cancel">CANCEL</button>
-        <button type="submit" class="btn-solid-accent">CREATE FOLDER</button>
+        <button type="button" class="btn-secondary" id="add-folder-cancel">{% trans "CANCEL" %}</button>
+        <button type="submit" class="btn-solid-accent">{% trans "CREATE FOLDER" %}</button>
       </div>
     </form>
   </div>
@@ -35,15 +36,15 @@
 <div class="modal-backdrop" id="rename-folder-modal" role="dialog" aria-modal="true" aria-labelledby="rename-folder-title">
   <div class="modal-card">
     <div class="modal-header">
-      <h3 class="modal-title" id="rename-folder-title">RENAME FOLDER</h3>
-      <button type="button" class="modal-close-btn" id="rename-folder-close" aria-label="Close">&times;</button>
+      <h3 class="modal-title" id="rename-folder-title">{% trans "RENAME FOLDER" %}</h3>
+      <button type="button" class="modal-close-btn" id="rename-folder-close" aria-label="{% trans 'Close' %}">&times;</button>
     </div>
     <form method="post" action="" id="rename-folder-form" novalidate>
       {% csrf_token %}
       <div class="modal-body">
         <div id="rename-folder-error" class="form-error-banner" role="alert" hidden></div>
         <div class="form-group">
-          <label for="rename-folder-name-input" class="form-label">FOLDER NAME</label>
+          <label for="rename-folder-name-input" class="form-label">{% trans "FOLDER NAME" %}</label>
           <input type="text"
                  name="name"
                  id="rename-folder-name-input"
@@ -54,8 +55,8 @@
         </div>
       </div>
       <div class="modal-footer">
-        <button type="button" class="btn-secondary" id="rename-folder-cancel">CANCEL</button>
-        <button type="submit" class="btn-solid-accent" id="rename-folder-submit-btn">RENAME</button>
+        <button type="button" class="btn-secondary" id="rename-folder-cancel">{% trans "CANCEL" %}</button>
+        <button type="submit" class="btn-solid-accent" id="rename-folder-submit-btn">{% trans "RENAME" %}</button>
       </div>
     </form>
   </div>
@@ -65,8 +66,8 @@
 <div class="modal-backdrop" id="add-child-folder-modal" role="dialog" aria-modal="true" aria-labelledby="add-child-folder-title">
   <div class="modal-card">
     <div class="modal-header">
-      <h3 class="modal-title" id="add-child-folder-title">ADD CHILD FOLDER</h3>
-      <button type="button" class="modal-close-btn" id="add-child-folder-close" aria-label="Close">&times;</button>
+      <h3 class="modal-title" id="add-child-folder-title">{% trans "ADD CHILD FOLDER" %}</h3>
+      <button type="button" class="modal-close-btn" id="add-child-folder-close" aria-label="{% trans 'Close' %}">&times;</button>
     </div>
     <form method="post" action="{% url 'gallery:folder_create' %}" id="add-child-folder-form" novalidate>
       {% csrf_token %}
@@ -74,24 +75,24 @@
       <div class="modal-body">
         <div id="add-child-folder-error" class="form-error-banner" role="alert" hidden></div>
         <div class="add-child-parent-badge">
-          <span class="add-child-parent-label">PARENT FOLDER:</span>
+          <span class="add-child-parent-label">{% trans "PARENT FOLDER:" %}</span>
           <strong class="add-child-parent-value" id="add-child-folder-parent-name">-</strong>
         </div>
         <div class="form-group">
-          <label for="child-folder-name-input" class="form-label">CHILD FOLDER NAME</label>
+          <label for="child-folder-name-input" class="form-label">{% trans "CHILD FOLDER NAME" %}</label>
           <input type="text"
                  name="name"
                  id="child-folder-name-input"
                  class="form-input"
                  maxlength="255"
-                 placeholder="e.g. Raw, Edits, Favorites"
+                 placeholder="{% trans 'e.g. Raw, Edits, Favorites' %}"
                  required
                  autocomplete="off">
         </div>
       </div>
       <div class="modal-footer">
-        <button type="button" class="btn-secondary" id="add-child-folder-cancel">CANCEL</button>
-        <button type="submit" class="btn-solid-accent" id="add-child-folder-submit-btn">CREATE FOLDER</button>
+        <button type="button" class="btn-secondary" id="add-child-folder-cancel">{% trans "CANCEL" %}</button>
+        <button type="submit" class="btn-solid-accent" id="add-child-folder-submit-btn">{% trans "CREATE FOLDER" %}</button>
       </div>
     </form>
   </div>
@@ -101,8 +102,8 @@
 <div class="modal-backdrop" id="upload-modal" role="dialog" aria-modal="true" aria-labelledby="upload-modal-title">
   <div class="modal-card" style="max-width: 540px;">
     <div class="modal-header">
-      <h3 class="modal-title" id="upload-modal-title">UPLOAD MEDIA</h3>
-      <button type="button" class="modal-close-btn" id="upload-close">&times;</button>
+      <h3 class="modal-title" id="upload-modal-title">{% trans "UPLOAD MEDIA" %}</h3>
+      <button type="button" class="modal-close-btn" id="upload-close" aria-label="{% trans 'Close' %}">&times;</button>
     </div>
     <form method="post" action="{% url 'gallery:photo_upload' %}" enctype="multipart/form-data" id="upload-form">
       {% csrf_token %}
@@ -110,14 +111,14 @@
         <div id="upload-error" class="form-error-banner" role="alert" hidden></div>
         <!-- Target Folder Selection -->
         <div class="form-group">
-          <label for="upload-target-folder" class="form-label">DESTINATION FOLDER</label>
+          <label for="upload-target-folder" class="form-label">{% trans "DESTINATION FOLDER" %}</label>
           <select name="folder" id="upload-target-folder" class="form-select">
             {% for opt in folder_options %}
               <option value="{{ opt.id }}" {% if active_folder and active_folder.id == opt.id %}selected{% endif %}>
                 {{ opt.full_path }}
               </option>
             {% empty %}
-              <option value="">Default Folder (Will be created)</option>
+              <option value="">{% trans "Default Folder (Will be created)" %}</option>
             {% endfor %}
           </select>
         </div>
@@ -131,9 +132,9 @@
               <line x1="12" y1="3" x2="12" y2="15"></line>
             </svg>
           </div>
-          <div class="dropzone-text">Click to browse or drag and drop images here</div>
-          <div class="dropzone-subtext">Supports JPEG, PNG, GIF, and camera RAW (.CR2, .NEF, .ARW, .DNG, .ORF, .RW2, .RAF)</div>
-          <input type="file" name="files" id="upload-file-input" class="sr-only-file-input" multiple accept=".jpg,.jpeg,.png,.gif,.cr2,.nef,.arw,.dng,.orf,.rw2,.raf" aria-label="Image files to upload">
+          <div class="dropzone-text">{% trans "Click to browse or drag and drop images here" %}</div>
+          <div class="dropzone-subtext">{% trans "Supports JPEG, PNG, GIF, and camera RAW (.CR2, .NEF, .ARW, .DNG, .ORF, .RW2, .RAF)" %}</div>
+          <input type="file" name="files" id="upload-file-input" class="sr-only-file-input" multiple accept=".jpg,.jpeg,.png,.gif,.cr2,.nef,.arw,.dng,.orf,.rw2,.raf" aria-label="{% trans 'Image files to upload' %}">
         </div>
 
         <!-- Selected Files Preview List -->
@@ -141,8 +142,8 @@
       </div>
 
       <div class="modal-footer">
-        <button type="button" class="btn-secondary" id="upload-cancel">CANCEL</button>
-        <button type="submit" class="btn-solid-accent" id="upload-submit-btn">UPLOAD FILES</button>
+        <button type="button" class="btn-secondary" id="upload-cancel">{% trans "CANCEL" %}</button>
+        <button type="submit" class="btn-solid-accent" id="upload-submit-btn">{% trans "UPLOAD FILES" %}</button>
       </div>
     </form>
   </div>
@@ -152,16 +153,16 @@
 <div class="modal-backdrop" id="delete-folder-modal" role="dialog" aria-modal="true" aria-labelledby="delete-folder-title">
   <div class="modal-card">
     <div class="modal-header">
-      <h3 class="modal-title" id="delete-folder-title">DELETE FOLDER</h3>
-      <button type="button" class="modal-close-btn" id="delete-folder-close" aria-label="Close">&times;</button>
+      <h3 class="modal-title" id="delete-folder-title">{% trans "DELETE FOLDER" %}</h3>
+      <button type="button" class="modal-close-btn" id="delete-folder-close" aria-label="{% trans 'Close' %}">&times;</button>
     </div>
     <div class="modal-body">
       <div id="delete-folder-error" class="form-error-banner" role="alert" hidden></div>
       <p id="delete-folder-message" class="delete-folder-message"></p>
     </div>
     <div class="modal-footer">
-      <button type="button" class="btn-secondary" id="delete-folder-cancel">CANCEL</button>
-      <button type="button" class="btn-danger" id="delete-folder-confirm-btn">DELETE</button>
+      <button type="button" class="btn-secondary" id="delete-folder-cancel">{% trans "CANCEL" %}</button>
+      <button type="button" class="btn-danger" id="delete-folder-confirm-btn">{% trans "DELETE" %}</button>
     </div>
   </div>
 </div>
@@ -175,29 +176,29 @@
      data-move-url="{% url 'gallery:photo_bulk_move' %}">
   <div class="modal-card move-photos-card">
     <div class="modal-header">
-      <h3 class="modal-title" id="move-photos-title">MOVE SELECTED PHOTOS</h3>
-      <button type="button" class="modal-close-btn" id="move-photos-close" aria-label="Close">&times;</button>
+      <h3 class="modal-title" id="move-photos-title">{% trans "MOVE SELECTED PHOTOS" %}</h3>
+      <button type="button" class="modal-close-btn" id="move-photos-close" aria-label="{% trans 'Close' %}">&times;</button>
     </div>
     <div class="modal-body">
       <div id="move-photos-error" class="form-error-banner" role="alert" hidden></div>
       <div class="move-destination-summary" id="move-destination-summary" aria-live="polite">
-        <span class="move-destination-summary-label">DESTINATION:</span>
-        <strong class="move-destination-summary-value" id="move-destination-label">None selected</strong>
+        <span class="move-destination-summary-label">{% trans "DESTINATION:" %}</span>
+        <strong class="move-destination-summary-value" id="move-destination-label">{% trans "None selected" %}</strong>
       </div>
 
       {% if folder_tree %}
         <div class="move-folder-tree-container">
-          <ul class="move-folder-tree" id="move-folder-tree" role="tree" aria-label="Destination folders">
+          <ul class="move-folder-tree" id="move-folder-tree" role="tree" aria-label="{% trans 'Destination folders' %}">
             {% include 'gallery/partials/move_folder_tree_node.html' with nodes=folder_tree %}
           </ul>
         </div>
       {% else %}
-        <p class="move-folder-empty">No folders available. Create a folder first.</p>
+        <p class="move-folder-empty">{% trans "No folders available. Create a folder first." %}</p>
       {% endif %}
     </div>
     <div class="modal-footer">
-      <button type="button" class="btn-secondary" id="move-photos-cancel">CANCEL</button>
-      <button type="button" class="btn-solid-accent" id="move-photos-confirm-btn" disabled>MOVE</button>
+      <button type="button" class="btn-secondary" id="move-photos-cancel">{% trans "CANCEL" %}</button>
+      <button type="button" class="btn-solid-accent" id="move-photos-confirm-btn" disabled>{% trans "MOVE" %}</button>
     </div>
   </div>
 </div>
@@ -211,16 +212,16 @@
      data-delete-url="{% url 'gallery:photo_bulk_delete' %}">
   <div class="modal-card">
     <div class="modal-header">
-      <h3 class="modal-title" id="delete-photos-title">DELETE SELECTED PHOTOS</h3>
-      <button type="button" class="modal-close-btn" id="delete-photos-close" aria-label="Close">&times;</button>
+      <h3 class="modal-title" id="delete-photos-title">{% trans "DELETE SELECTED PHOTOS" %}</h3>
+      <button type="button" class="modal-close-btn" id="delete-photos-close" aria-label="{% trans 'Close' %}">&times;</button>
     </div>
     <div class="modal-body">
       <div id="delete-photos-error" class="form-error-banner" role="alert" hidden></div>
       <p id="delete-photos-message" class="delete-folder-message"></p>
     </div>
     <div class="modal-footer">
-      <button type="button" class="btn-secondary" id="delete-photos-cancel">CANCEL</button>
-      <button type="button" class="btn-danger" id="delete-photos-confirm-btn">DELETE</button>
+      <button type="button" class="btn-secondary" id="delete-photos-cancel">{% trans "CANCEL" %}</button>
+      <button type="button" class="btn-danger" id="delete-photos-confirm-btn">{% trans "DELETE" %}</button>
     </div>
   </div>
 </div>

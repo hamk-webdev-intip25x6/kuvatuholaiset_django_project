@@ -2,6 +2,19 @@
  * Sane Gallery - Main UI & Interaction Script
  */
 
+const sgGettext = (msgid) => (typeof window.gettext === 'function' ? window.gettext(msgid) : msgid);
+const sgNgettext = (singular, plural, count) => (
+  typeof window.ngettext === 'function'
+    ? window.ngettext(singular, plural, count)
+    : (count === 1 ? singular : plural)
+);
+const sgInterpolate = (fmt, params) => {
+  if (typeof window.interpolate === 'function') {
+    return window.interpolate(fmt, params, true);
+  }
+  return fmt.replace(/%\(([^)]+)\)s/g, (_m, k) => (params && k in params ? params[k] : ''));
+};
+
 document.addEventListener('DOMContentLoaded', () => {
   initTheme();
   initPendingToast();
@@ -287,7 +300,9 @@ function initTheme() {
       mobileThemeIcon.innerHTML = (validTheme === 'light') ? moonSvg : sunSvg;
     }
     if (mobileThemeLabel) {
-      mobileThemeLabel.textContent = (validTheme === 'light') ? 'SWITCH TO DARK THEME' : 'SWITCH TO LIGHT THEME';
+      mobileThemeLabel.textContent = (validTheme === 'light')
+        ? sgGettext('SWITCH TO DARK THEME')
+        : sgGettext('SWITCH TO LIGHT THEME');
     }
   }
 }
@@ -632,7 +647,7 @@ function initQuickFavourites() {
             star.setAttribute('fill', isFav ? 'currentColor' : 'none');
           }
           btn.setAttribute('title', isFav ? 'Remove from favourites' : 'Add to favourites');
-          btn.setAttribute('aria-label', isFav ? 'Remove from favourites' : 'Add to favourites');
+          btn.setAttribute('aria-label', isFav ? sgGettext('Remove from favourites') : sgGettext('Add to favourites'));
 
           const card = btn.closest('.photo-card');
           if (card) {
@@ -656,7 +671,12 @@ function initQuickFavourites() {
               card.remove();
               const remaining = document.querySelectorAll('.photo-card').length;
               const itemsCountEl = document.querySelector('.items-count-text');
-              if (itemsCountEl) itemsCountEl.textContent = `${remaining} ITEMS`;
+              if (itemsCountEl) {
+                itemsCountEl.textContent = sgInterpolate(
+                  sgNgettext('1 photo', '%(count)s photos', remaining),
+                  { count: remaining }
+                );
+              }
               document.dispatchEvent(new CustomEvent('sg:photos-changed'));
             }, 250);
           }
@@ -701,7 +721,7 @@ function initPhotoSelection() {
     const selectedCount = cards.filter(card => card.classList.contains('is-selected')).length;
     const isSelecting = mainGrid.classList.contains('is-selecting');
     if (countEl) {
-      countEl.textContent = `${selectedCount} SELECTED`;
+      countEl.textContent = sgInterpolate(sgGettext('%(count)s SELECTED'), { count: selectedCount });
     }
     if (selectAllBtn) {
       selectAllBtn.disabled = totalCount === 0;
@@ -859,8 +879,8 @@ function submitSelectionBulkJson(url, payload, fallbackError) {
     const errMsg = (data && data.error)
       ? data.error
       : (res.status === 403
-        ? 'Security verification (CSRF) failed. Please refresh the page and try again.'
-        : `${fallbackError} (HTTP ${res.status}).`);
+        ? sgGettext('Security verification (CSRF) failed. Please refresh the page and try again.')
+        : sgInterpolate(sgGettext('%(message)s (HTTP %(status)s).'), { message: fallbackError, status: res.status }));
     return { ok: false, error: errMsg };
   });
 }
@@ -932,10 +952,10 @@ function initMovePhotosModal(mainGrid, moveSelectedBtn, exitSelectionMode) {
   const resetDestinationSelection = () => {
     selectedDestinationId = null;
     if (destinationLabel) {
-      destinationLabel.textContent = 'None selected';
+      destinationLabel.textContent = sgGettext('None selected');
     }
     confirmBtn.disabled = true;
-    confirmBtn.textContent = 'MOVE';
+    confirmBtn.textContent = sgGettext('MOVE');
     if (tree) {
       tree.querySelectorAll('.move-folder-option-btn').forEach(btn => {
         btn.classList.remove('is-selected');
@@ -1071,7 +1091,7 @@ function initMovePhotosModal(mainGrid, moveSelectedBtn, exitSelectionMode) {
     }
     const imageIds = getSelectedPhotoIds();
     if (imageIds.length === 0) {
-      showError('Select at least one photo to move.');
+      showError(sgGettext('Select at least one photo to move.'));
       return;
     }
 
@@ -1080,7 +1100,7 @@ function initMovePhotosModal(mainGrid, moveSelectedBtn, exitSelectionMode) {
     isSubmitting = true;
     modal.setAttribute('aria-busy', 'true');
     confirmBtn.disabled = true;
-    confirmBtn.textContent = 'MOVING...';
+    confirmBtn.textContent = sgGettext('MOVING...');
     if (cancelBtn) cancelBtn.disabled = true;
     if (closeBtn) closeBtn.disabled = true;
     clearError();
@@ -1089,7 +1109,7 @@ function initMovePhotosModal(mainGrid, moveSelectedBtn, exitSelectionMode) {
       isSubmitting = false;
       modal.removeAttribute('aria-busy');
       confirmBtn.disabled = !selectedDestinationId;
-      confirmBtn.textContent = 'MOVE';
+      confirmBtn.textContent = sgGettext('MOVE');
       if (cancelBtn) cancelBtn.disabled = false;
       if (closeBtn) closeBtn.disabled = false;
     };
@@ -1097,11 +1117,15 @@ function initMovePhotosModal(mainGrid, moveSelectedBtn, exitSelectionMode) {
     submitSelectionBulkJson(
       moveUrl,
       { image_ids: imageIds, destination_folder_id: destId },
-      'Failed to move selected photos',
+      sgGettext('Failed to move selected photos'),
     )
     .then(({ ok, data, error }) => {
       if (ok) {
-        const successMsg = data.message || `Moved ${data.moved_count || imageIds.length} photo(s).`;
+        const movedTotal = data.moved_count || imageIds.length;
+        const successMsg = data.message || sgInterpolate(
+          sgNgettext('Moved %(count)s photo.', 'Moved %(count)s photos.', movedTotal),
+          { count: movedTotal },
+        );
         const currentFolderParam = new URLSearchParams(window.location.search).get('folder');
         if (currentFolderParam && currentFolderParam !== 'all' && currentFolderParam !== String(destId)) {
           (data.moved_ids || imageIds).forEach(id => {
@@ -1122,7 +1146,7 @@ function initMovePhotosModal(mainGrid, moveSelectedBtn, exitSelectionMode) {
     })
     .catch(() => {
       restoreIdleState();
-      showError('Network error moving selected photos. Please try again.');
+      showError(sgGettext('Network error moving selected photos. Please try again.'));
     });
   });
 }
@@ -1172,11 +1196,17 @@ function initDeletePhotosModal(mainGrid, deleteSelectedBtn, exitSelectionMode) {
     lastFocusedBeforeModal = document.activeElement;
     clearError();
     if (messageEl) {
-      const noun = selectedIds.length === 1 ? 'photo' : 'photos';
-      messageEl.textContent = `Permanently delete ${selectedIds.length} selected ${noun}? This removes the original files, previews, and thumbnails from storage and cannot be undone.`;
+      messageEl.textContent = sgInterpolate(
+        sgNgettext(
+          'Permanently delete %(count)s selected photo? This removes the original files, previews, and thumbnails from storage and cannot be undone.',
+          'Permanently delete %(count)s selected photos? This removes the original files, previews, and thumbnails from storage and cannot be undone.',
+          selectedIds.length,
+        ),
+        { count: selectedIds.length },
+      );
     }
     confirmBtn.disabled = false;
-    confirmBtn.textContent = 'DELETE';
+    confirmBtn.textContent = sgGettext('DELETE');
     modal.classList.add('show');
     if (cancelBtn) {
       setTimeout(() => cancelBtn.focus(), 30);
@@ -1221,7 +1251,7 @@ function initDeletePhotosModal(mainGrid, deleteSelectedBtn, exitSelectionMode) {
     if (isSubmitting) return;
     const imageIds = getSelectedPhotoIds();
     if (imageIds.length === 0) {
-      showError('Select at least one photo to delete.');
+      showError(sgGettext('Select at least one photo to delete.'));
       return;
     }
 
@@ -1229,7 +1259,7 @@ function initDeletePhotosModal(mainGrid, deleteSelectedBtn, exitSelectionMode) {
     isSubmitting = true;
     modal.setAttribute('aria-busy', 'true');
     confirmBtn.disabled = true;
-    confirmBtn.textContent = 'DELETING...';
+    confirmBtn.textContent = sgGettext('DELETING...');
     if (cancelBtn) cancelBtn.disabled = true;
     if (closeBtn) closeBtn.disabled = true;
     clearError();
@@ -1238,7 +1268,7 @@ function initDeletePhotosModal(mainGrid, deleteSelectedBtn, exitSelectionMode) {
       isSubmitting = false;
       modal.removeAttribute('aria-busy');
       confirmBtn.disabled = false;
-      confirmBtn.textContent = 'DELETE';
+      confirmBtn.textContent = sgGettext('DELETE');
       if (cancelBtn) cancelBtn.disabled = false;
       if (closeBtn) closeBtn.disabled = false;
     };
@@ -1246,11 +1276,15 @@ function initDeletePhotosModal(mainGrid, deleteSelectedBtn, exitSelectionMode) {
     submitSelectionBulkJson(
       deleteUrl,
       { image_ids: imageIds },
-      'Failed to delete selected photos',
+      sgGettext('Failed to delete selected photos'),
     )
     .then(({ ok, data, error }) => {
       if (ok) {
-        const successMsg = data.message || `Deleted ${data.deleted_count || imageIds.length} photo(s).`;
+        const deletedTotal = data.deleted_count || imageIds.length;
+        const successMsg = data.message || sgInterpolate(
+          sgNgettext('Deleted %(count)s photo.', 'Deleted %(count)s photos.', deletedTotal),
+          { count: deletedTotal },
+        );
         (data.deleted_ids || imageIds).forEach(id => {
           const card = mainGrid.querySelector(`.photo-card[data-photo-id="${id}"]`);
           if (card) card.remove();
@@ -1268,7 +1302,7 @@ function initDeletePhotosModal(mainGrid, deleteSelectedBtn, exitSelectionMode) {
     })
     .catch(() => {
       restoreIdleState();
-      showError('Network error deleting selected photos. Please try again.');
+      showError(sgGettext('Network error deleting selected photos. Please try again.'));
     });
   });
 }
@@ -1301,6 +1335,7 @@ function initSortDropdown() {
       const sortKey = opt.getAttribute('data-sort');
       const url = new URL(window.location);
       url.searchParams.set('sort', sortKey);
+      url.searchParams.delete('page');
       window.location = url.toString();
     });
   });
@@ -1313,6 +1348,7 @@ function initSortDropdown() {
       const dir = btn.getAttribute('data-dir');
       const url = new URL(window.location);
       url.searchParams.set('direction', dir);
+      url.searchParams.delete('page');
       window.location = url.toString();
     });
   });
@@ -1322,22 +1358,48 @@ function initSortDropdown() {
    Live Search
    ========================================================================== */
 function initSearch() {
+  const searchForm = document.getElementById('gallery-search-form');
   const searchInput = document.getElementById('gallery-search-input');
+  const scopeSelect = document.getElementById('gallery-search-scope');
   if (!searchInput) return;
 
-  searchInput.addEventListener('keydown', (e) => {
-    if (e.key === 'Enter') {
-      e.preventDefault();
-      const query = searchInput.value.trim();
-      const url = new URL(window.location);
-      if (query) {
-        url.searchParams.set('q', query);
-      } else {
-        url.searchParams.delete('q');
+  function navigateWithSearch() {
+    const query = searchInput.value.trim();
+    const url = new URL(window.location);
+    if (query) {
+      url.searchParams.set('q', query);
+      if (scopeSelect) {
+        url.searchParams.set('scope', scopeSelect.value);
       }
-      window.location = url.toString();
+    } else {
+      url.searchParams.delete('q');
+      url.searchParams.delete('scope');
     }
-  });
+    url.searchParams.delete('page');
+    window.location = url.toString();
+  }
+
+  if (searchForm) {
+    searchForm.addEventListener('submit', (e) => {
+      e.preventDefault();
+      navigateWithSearch();
+    });
+  } else {
+    searchInput.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        navigateWithSearch();
+      }
+    });
+  }
+
+  if (scopeSelect) {
+    scopeSelect.addEventListener('change', () => {
+      if (searchInput.value.trim()) {
+        navigateWithSearch();
+      }
+    });
+  }
 }
 
 /* ==========================================================================
@@ -1389,7 +1451,7 @@ function openUploadModal() {
   clearUploadError();
   if (uploadSubmitBtn) {
     uploadSubmitBtn.disabled = false;
-    uploadSubmitBtn.textContent = 'UPLOAD FILES';
+    uploadSubmitBtn.textContent = sgGettext('UPLOAD FILES');
   }
   uploadModal.classList.add('show');
   if (fileInput) {
@@ -1511,7 +1573,7 @@ function initFolderActions() {
         if (ok && data && data.success) {
           window.location = `/?folder=${encodeURIComponent(data.id)}`;
         } else {
-          const message = (data && data.error) ? data.error : 'Please provide a valid folder name.';
+          const message = (data && data.error) ? data.error : sgGettext('Please provide a valid folder name.');
           if (addFolderError) {
             addFolderError.textContent = message;
             addFolderError.hidden = false;
@@ -1523,7 +1585,7 @@ function initFolderActions() {
       })
       .catch(() => {
         if (addFolderError) {
-          addFolderError.textContent = 'Network error creating folder. Please try again.';
+          addFolderError.textContent = sgGettext('Network error creating folder. Please try again.');
           addFolderError.hidden = false;
         }
       });
@@ -1558,19 +1620,31 @@ function initFolderActions() {
       deleteError.hidden = true;
     }
     if (state.requiresRecursive) {
-      if (deleteTitle) deleteTitle.textContent = 'CONFIRM RECURSIVE DELETE';
+      if (deleteTitle) deleteTitle.textContent = sgGettext('CONFIRM RECURSIVE DELETE');
       if (deleteMessage) {
-        deleteMessage.textContent =
-          `Folder "${state.folderName}" is not empty (${state.childCount} subfolder(s), ${state.photoCount} photo(s)). ` +
-          'Deleting it will permanently delete all nested subfolders and photos.';
+        const subLabel = sgInterpolate(
+          sgNgettext('%(count)s subfolder', '%(count)s subfolders', state.childCount),
+          { count: state.childCount },
+        );
+        const phoLabel = sgInterpolate(
+          sgNgettext('%(count)s photo', '%(count)s photos', state.photoCount),
+          { count: state.photoCount },
+        );
+        deleteMessage.textContent = sgInterpolate(
+          sgGettext('Folder "%(name)s" is not empty (%(subfolders)s, %(photos)s). Deleting it will permanently delete all nested subfolders and photos.'),
+          { name: state.folderName, subfolders: subLabel, photos: phoLabel },
+        );
       }
-      if (deleteConfirmBtn) deleteConfirmBtn.textContent = 'DELETE EVERYTHING';
+      if (deleteConfirmBtn) deleteConfirmBtn.textContent = sgGettext('DELETE EVERYTHING');
     } else {
-      if (deleteTitle) deleteTitle.textContent = 'DELETE FOLDER';
+      if (deleteTitle) deleteTitle.textContent = sgGettext('DELETE FOLDER');
       if (deleteMessage) {
-        deleteMessage.textContent = `Are you sure you want to delete empty folder "${state.folderName}"?`;
+        deleteMessage.textContent = sgInterpolate(
+          sgGettext('Are you sure you want to delete empty folder "%(name)s"?'),
+          { name: state.folderName },
+        );
       }
-      if (deleteConfirmBtn) deleteConfirmBtn.textContent = 'DELETE FOLDER';
+      if (deleteConfirmBtn) deleteConfirmBtn.textContent = sgGettext('DELETE FOLDER');
     }
     deleteModal.classList.add('show');
     if (deleteConfirmBtn) {
@@ -1597,14 +1671,14 @@ function initFolderActions() {
               photoCount: data.photo_count || 0,
             });
           } else if (deleteError) {
-            deleteError.textContent = (data && data.error) ? data.error : 'Failed to delete folder.';
+            deleteError.textContent = (data && data.error) ? data.error : sgGettext('Failed to delete folder.');
             deleteError.hidden = false;
           }
         })
         .catch(() => {
           deleteConfirmBtn.disabled = false;
           if (deleteError) {
-            deleteError.textContent = 'Network error deleting folder.';
+            deleteError.textContent = sgGettext('Network error deleting folder.');
             deleteError.hidden = false;
           }
         });
@@ -1615,9 +1689,9 @@ function initFolderActions() {
   const foldersTree = document.getElementById('folders-tree');
 
   function validateFolderNameClient(rawName) {
-    const trimmed = (rawName || '').trim();
+    const trimmed = (rawName || '').trim().replace(/\s+/g, ' ');
     if (!trimmed || trimmed.length > 255) {
-      return { valid: false, error: 'Please provide a valid folder name.' };
+      return { valid: false, error: sgGettext('Please provide a valid folder name.') };
     }
     if (
       trimmed.includes('/') ||
@@ -1626,7 +1700,7 @@ function initFolderActions() {
       trimmed === '..' ||
       /^[A-Za-z]:/.test(trimmed)
     ) {
-      return { valid: false, error: 'Folder name cannot be a filesystem path or contain path separators.' };
+      return { valid: false, error: sgGettext('Folder name cannot be a filesystem path or contain path separators.') };
     }
     return { valid: true, name: trimmed };
   }
@@ -1693,8 +1767,8 @@ function initFolderActions() {
     trigger.setAttribute('aria-haspopup', 'menu');
     trigger.setAttribute('aria-expanded', 'false');
     trigger.setAttribute('aria-controls', `folder-actions-menu-${folderId}`);
-    trigger.setAttribute('aria-label', `Open actions for ${folderName}`);
-    trigger.title = `Open actions for ${folderName}`;
+    trigger.setAttribute('aria-label', sgInterpolate(sgGettext('Open actions for %(name)s'), { name: folderName }));
+    trigger.title = sgInterpolate(sgGettext('Open actions for %(name)s'), { name: folderName });
     const dotsSvg = createSvgEl('svg', { width: 14, height: 14, viewBox: '0 0 24 24', fill: 'currentColor', 'aria-hidden': 'true' });
     [5, 12, 19].forEach(cy => dotsSvg.appendChild(createSvgEl('circle', { cx: 12, cy, r: 2 })));
     trigger.appendChild(dotsSvg);
@@ -1704,7 +1778,7 @@ function initFolderActions() {
     dropdown.className = 'folder-actions-dropdown';
     dropdown.id = `folder-actions-menu-${folderId}`;
     dropdown.setAttribute('role', 'menu');
-    dropdown.setAttribute('aria-label', `Actions for ${folderName}`);
+    dropdown.setAttribute('aria-label', sgInterpolate(sgGettext('Actions for %(name)s'), { name: folderName }));
     dropdown.hidden = true;
 
     const makeMenuItem = (extraClass, label, iconBuilder) => {
@@ -1721,20 +1795,20 @@ function initFolderActions() {
       return btn;
     };
 
-    dropdown.appendChild(makeMenuItem('folder-action-add-child add-child-folder-btn', 'Add child folder', () => {
+    dropdown.appendChild(makeMenuItem('folder-action-add-child add-child-folder-btn', sgGettext('Add child folder'), () => {
       const svg = createSvgEl('svg', { width: 13, height: 13, viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', 'stroke-width': 2, 'stroke-linecap': 'round', 'stroke-linejoin': 'round', 'aria-hidden': 'true' });
       svg.appendChild(createSvgEl('path', { d: 'M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z' }));
       svg.appendChild(createSvgEl('line', { x1: 12, y1: 11, x2: 12, y2: 17 }));
       svg.appendChild(createSvgEl('line', { x1: 9, y1: 14, x2: 15, y2: 14 }));
       return svg;
     }));
-    dropdown.appendChild(makeMenuItem('folder-action-rename rename-folder-btn', 'Rename', () => {
+    dropdown.appendChild(makeMenuItem('folder-action-rename rename-folder-btn', sgGettext('Rename'), () => {
       const svg = createSvgEl('svg', { width: 13, height: 13, viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', 'stroke-width': 2, 'stroke-linecap': 'round', 'stroke-linejoin': 'round', 'aria-hidden': 'true' });
       svg.appendChild(createSvgEl('path', { d: 'M12 20h9' }));
       svg.appendChild(createSvgEl('path', { d: 'M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z' }));
       return svg;
     }));
-    dropdown.appendChild(makeMenuItem('folder-action-delete delete-folder-btn', 'Delete', () => {
+    dropdown.appendChild(makeMenuItem('folder-action-delete delete-folder-btn', sgGettext('Delete'), () => {
       const svg = createSvgEl('svg', { width: 13, height: 13, viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', 'stroke-width': 2, 'stroke-linecap': 'round', 'stroke-linejoin': 'round', 'aria-hidden': 'true' });
       svg.appendChild(createSvgEl('polyline', { points: '3 6 5 6 21 6' }));
       svg.appendChild(createSvgEl('path', { d: 'M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2' }));
@@ -1764,9 +1838,9 @@ function initFolderActions() {
         toggleBtn.setAttribute('aria-expanded', 'true');
         toggleBtn.setAttribute('aria-controls', `folder-children-${parentId}`);
         const parentTitle = parentItem.querySelector('.folder-name');
-        const parentLabel = parentTitle ? parentTitle.textContent.trim() : 'folder';
-        toggleBtn.setAttribute('aria-label', `Toggle ${parentLabel} subfolders`);
-        toggleBtn.title = 'Expand or collapse subfolders';
+        const parentLabel = parentTitle ? parentTitle.textContent.trim() : sgGettext('folder');
+        toggleBtn.setAttribute('aria-label', sgInterpolate(sgGettext('Toggle %(name)s subfolders'), { name: parentLabel }));
+        toggleBtn.title = sgGettext('Expand or collapse subfolders');
         const chevSvg = createSvgEl('svg', { class: 'folder-toggle-chevron', width: 12, height: 12, viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', 'stroke-width': 2.2, 'stroke-linecap': 'round', 'stroke-linejoin': 'round', 'aria-hidden': 'true' });
         chevSvg.appendChild(createSvgEl('polyline', { points: '9 18 15 12 9 6' }));
         toggleBtn.appendChild(chevSvg);
@@ -1823,11 +1897,11 @@ function initFolderActions() {
     if (!section || !grid) {
       section = document.createElement('section');
       section.className = 'child-folders-section';
-      section.setAttribute('aria-label', 'Subfolders');
+      section.setAttribute('aria-label', sgGettext('Subfolders'));
 
       const header = document.createElement('div');
       header.className = 'child-folders-header';
-      header.textContent = 'SUBFOLDERS (0)';
+      header.textContent = sgInterpolate(sgGettext('SUBFOLDERS (%(count)s)'), { count: 0 });
       section.appendChild(header);
 
       grid = document.createElement('div');
@@ -1861,7 +1935,7 @@ function initFolderActions() {
     nameSpan.textContent = folderName;
     const metaSpan = document.createElement('span');
     metaSpan.className = 'folder-card-meta';
-    metaSpan.textContent = 'FOLDER · 0 PHOTOS';
+    metaSpan.textContent = `${sgGettext('FOLDER')} · ${sgInterpolate(sgNgettext('1 photo', '%(count)s photos', 0), { count: 0 })}`;
     bodySpan.appendChild(nameSpan);
     bodySpan.appendChild(metaSpan);
 
@@ -1886,7 +1960,10 @@ function initFolderActions() {
 
     const headerEl = section.querySelector('.child-folders-header');
     if (headerEl) {
-      headerEl.textContent = `SUBFOLDERS (${grid.querySelectorAll('.folder-card').length})`;
+      headerEl.textContent = sgInterpolate(
+        sgGettext('SUBFOLDERS (%(count)s)'),
+        { count: grid.querySelectorAll('.folder-card').length },
+      );
     }
   }
 
@@ -1987,12 +2064,12 @@ function initFolderActions() {
     const folderName = btn.getAttribute('data-folder-name');
 
     if (!deleteModal) {
-      if (confirm(`Delete folder "${folderName}"?`)) {
+      if (confirm(sgInterpolate(sgGettext('Delete folder "%(name)s"?'), { name: folderName }))) {
         performFolderDelete(folderId, false).then(({ ok, data }) => {
           if (ok && data.success) {
             window.location = '/';
           } else if (data && data.requires_confirmation) {
-            if (confirm(`${data.error}\n\nProceed with recursive deletion?`)) {
+            if (confirm(`${data.error}\n\n${sgGettext('Proceed with recursive deletion?')}`)) {
               performFolderDelete(folderId, true).then(({ ok: ok2, data: d2 }) => {
                 if (ok2 && d2.success) window.location = '/';
               });
@@ -2071,12 +2148,12 @@ function initFolderActions() {
         }
         const actionsBtn = sidebarNode.querySelector(':scope > .folder-item .folder-actions-btn');
         if (actionsBtn) {
-          actionsBtn.setAttribute('aria-label', `Open actions for ${newName}`);
-          actionsBtn.setAttribute('title', `Open actions for ${newName}`);
+          actionsBtn.setAttribute('aria-label', sgInterpolate(sgGettext('Open actions for %(name)s'), { name: newName }));
+          actionsBtn.setAttribute('title', sgInterpolate(sgGettext('Open actions for %(name)s'), { name: newName }));
         }
         const dropdown = sidebarNode.querySelector(':scope > .folder-item .folder-actions-dropdown');
         if (dropdown) {
-          dropdown.setAttribute('aria-label', `Actions for ${newName}`);
+          dropdown.setAttribute('aria-label', sgInterpolate(sgGettext('Actions for %(name)s'), { name: newName }));
         }
         sidebarNode.querySelectorAll(':scope > .folder-item .rename-folder-btn, :scope > .folder-item .delete-folder-btn').forEach(btn => {
           btn.setAttribute('data-folder-name', newName);
@@ -2087,7 +2164,7 @@ function initFolderActions() {
       document.querySelectorAll(`.breadcrumb-ancestor[data-folder-id="${idStr}"], .breadcrumb-current[data-folder-id="${idStr}"]`).forEach(el => {
         el.textContent = newName.toUpperCase();
         if (el.classList.contains('breadcrumb-current')) {
-          document.title = `${newName} — Sane Gallery`;
+          document.title = `${newName} — ${sgGettext('Sane Gallery')}`;
         }
       });
 
@@ -2121,7 +2198,7 @@ function initFolderActions() {
         renameInput.value = currentName;
         if (renameSubmitBtn) {
           renameSubmitBtn.disabled = false;
-          renameSubmitBtn.textContent = 'RENAME';
+          renameSubmitBtn.textContent = sgGettext('RENAME');
         }
         renameModal.classList.add('show');
         setTimeout(() => {
@@ -2155,7 +2232,7 @@ function initFolderActions() {
       clearRenameError();
       if (renameSubmitBtn) {
         renameSubmitBtn.disabled = true;
-        renameSubmitBtn.textContent = 'RENAMING...';
+        renameSubmitBtn.textContent = sgGettext('RENAMING...');
       }
       if (renameCancelBtn) renameCancelBtn.disabled = true;
 
@@ -2183,7 +2260,7 @@ function initFolderActions() {
         isRenaming = false;
         if (renameSubmitBtn) {
           renameSubmitBtn.disabled = false;
-          renameSubmitBtn.textContent = 'RENAME';
+          renameSubmitBtn.textContent = sgGettext('RENAME');
         }
         if (renameCancelBtn) renameCancelBtn.disabled = false;
 
@@ -2192,13 +2269,13 @@ function initFolderActions() {
           const updatedId = data.id || activeRenameFolderId;
           updateFolderNameInDom(updatedId, updatedName);
           closeRenameModalAndRestoreFocus();
-          showToast(`Folder renamed to '${updatedName}'.`, 'success');
+          showToast(sgInterpolate(sgGettext("Folder renamed to '%(name)s'."), { name: updatedName }), 'success');
         } else {
           const msg = (data && data.error)
             ? data.error
             : (status === 403
-              ? 'Security verification (CSRF) failed. Please refresh the page and try again.'
-              : 'Failed to rename folder.');
+              ? sgGettext('Security verification (CSRF) failed. Please refresh the page and try again.')
+              : sgGettext('Failed to rename folder.'));
           showRenameError(msg);
           renameInput.focus();
         }
@@ -2207,10 +2284,10 @@ function initFolderActions() {
         isRenaming = false;
         if (renameSubmitBtn) {
           renameSubmitBtn.disabled = false;
-          renameSubmitBtn.textContent = 'RENAME';
+          renameSubmitBtn.textContent = sgGettext('RENAME');
         }
         if (renameCancelBtn) renameCancelBtn.disabled = false;
-        showRenameError('Network error renaming folder. Please try again.');
+        showRenameError(sgGettext('Network error renaming folder. Please try again.'));
         renameInput.focus();
       });
     });
@@ -2279,7 +2356,7 @@ function initFolderActions() {
         addChildNameInput.value = '';
         if (addChildSubmitBtn) {
           addChildSubmitBtn.disabled = false;
-          addChildSubmitBtn.textContent = 'CREATE FOLDER';
+          addChildSubmitBtn.textContent = sgGettext('CREATE FOLDER');
         }
         addChildModal.classList.add('show');
         setTimeout(() => addChildNameInput.focus(), 30);
@@ -2300,7 +2377,7 @@ function initFolderActions() {
 
       const parentId = (addChildParentInput.value || '').trim();
       if (!parentId) {
-        showAddChildError('Selected parent folder does not exist.');
+        showAddChildError(sgGettext('Selected parent folder does not exist.'));
         return;
       }
 
@@ -2315,7 +2392,7 @@ function initFolderActions() {
       clearAddChildError();
       if (addChildSubmitBtn) {
         addChildSubmitBtn.disabled = true;
-        addChildSubmitBtn.textContent = 'CREATING...';
+        addChildSubmitBtn.textContent = sgGettext('CREATING...');
       }
       if (addChildCancelBtn) addChildCancelBtn.disabled = true;
 
@@ -2344,7 +2421,7 @@ function initFolderActions() {
         isCreatingChild = false;
         if (addChildSubmitBtn) {
           addChildSubmitBtn.disabled = false;
-          addChildSubmitBtn.textContent = 'CREATE FOLDER';
+          addChildSubmitBtn.textContent = sgGettext('CREATE FOLDER');
         }
         if (addChildCancelBtn) addChildCancelBtn.disabled = false;
 
@@ -2355,13 +2432,13 @@ function initFolderActions() {
           insertChildFolderIntoSidebarBranch(createdParentId, createdId, createdName);
           insertChildFolderIntoMainGridIfOpen(createdParentId, createdId, createdName);
           closeAddChildModalAndRestoreFocus();
-          showToast(`Child folder '${createdName}' created.`, 'success');
+          showToast(sgInterpolate(sgGettext("Child folder '%(name)s' created."), { name: createdName }), 'success');
         } else {
           const msg = (data && data.error)
             ? data.error
             : (status === 403
-              ? 'Security verification (CSRF) failed. Please refresh the page and try again.'
-              : 'Please provide a valid folder name.');
+              ? sgGettext('Security verification (CSRF) failed. Please refresh the page and try again.')
+              : sgGettext('Please provide a valid folder name.'));
           showAddChildError(msg);
           addChildNameInput.focus();
         }
@@ -2370,10 +2447,10 @@ function initFolderActions() {
         isCreatingChild = false;
         if (addChildSubmitBtn) {
           addChildSubmitBtn.disabled = false;
-          addChildSubmitBtn.textContent = 'CREATE FOLDER';
+          addChildSubmitBtn.textContent = sgGettext('CREATE FOLDER');
         }
         if (addChildCancelBtn) addChildCancelBtn.disabled = false;
-        showAddChildError('Network error creating child folder. Please try again.');
+        showAddChildError(sgGettext('Network error creating child folder. Please try again.'));
         addChildNameInput.focus();
       });
     });
@@ -2441,7 +2518,10 @@ function initUploadForm() {
     summary.style.fontWeight = '600';
     summary.style.color = 'var(--text-primary)';
     summary.style.marginBottom = '6px';
-    summary.textContent = `${files.length} file(s) selected:`;
+    summary.textContent = sgInterpolate(
+      sgNgettext('%(count)s file selected:', '%(count)s files selected:', files.length),
+      { count: files.length },
+    );
     selectedFilesContainer.appendChild(summary);
 
     const list = document.createElement('div');
@@ -2458,7 +2538,7 @@ function initUploadForm() {
 
     if (files.length > 10) {
       const more = document.createElement('div');
-      more.textContent = `... and ${files.length - 10} more.`;
+      more.textContent = sgInterpolate(sgGettext('... and %(count)s more.'), { count: files.length - 10 });
       list.appendChild(more);
     }
 
@@ -2470,7 +2550,7 @@ function initUploadForm() {
       if (!fileInput.files || fileInput.files.length === 0) {
         e.preventDefault();
         if (uploadError) {
-          uploadError.textContent = 'Please select at least one image file to upload.';
+          uploadError.textContent = sgGettext('Please select at least one image file to upload.');
           uploadError.hidden = false;
         }
         dropzone.classList.add('has-error');
@@ -2481,7 +2561,7 @@ function initUploadForm() {
       }
       clearUploadError();
       uploadSubmitBtn.disabled = true;
-      uploadSubmitBtn.textContent = 'UPLOADING...';
+      uploadSubmitBtn.textContent = sgGettext('UPLOADING...');
     });
   }
 }

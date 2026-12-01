@@ -1,3 +1,4 @@
+{% load i18n %}
 {% for node in nodes %}
   <li class="folder-tree-node"
       role="treeitem"
@@ -12,8 +13,8 @@
                 data-folder-id="{{ node.folder.id }}"
                 aria-expanded="{% if node.is_expanded %}true{% else %}false{% endif %}"
                 aria-controls="folder-children-{{ node.folder.id }}"
-                aria-label="Toggle {{ node.folder.name }} subfolders"
-                title="Expand or collapse subfolders">
+                aria-label="{% blocktrans with name=node.folder.name %}Toggle {{ name }} subfolders{% endblocktrans %}"
+                title="{% trans 'Expand or collapse subfolders' %}">
           <svg class="folder-toggle-chevron" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <polyline points="9 18 15 12 9 6"></polyline>
           </svg>
@@ -38,8 +39,8 @@
                 aria-haspopup="menu"
                 aria-expanded="false"
                 aria-controls="folder-actions-menu-{{ node.folder.id }}"
-                aria-label="Open actions for {{ node.folder.name }}"
-                title="Open actions for {{ node.folder.name }}">
+                aria-label="{% blocktrans with name=node.folder.name %}Open actions for {{ name }}{% endblocktrans %}"
+                title="{% blocktrans with name=node.folder.name %}Open actions for {{ name }}{% endblocktrans %}">
           <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
             <circle cx="12" cy="5" r="2"></circle>
             <circle cx="12" cy="12" r="2"></circle>
@@ -50,7 +51,7 @@
         <div class="folder-actions-dropdown"
              id="folder-actions-menu-{{ node.folder.id }}"
              role="menu"
-             aria-label="Actions for {{ node.folder.name }}"
+             aria-label="{% blocktrans with name=node.folder.name %}Actions for {{ name }}{% endblocktrans %}"
              hidden>
           <button type="button"
                   class="folder-action-menu-item folder-action-add-child add-child-folder-btn"
@@ -62,7 +63,7 @@
               <line x1="12" y1="11" x2="12" y2="17"></line>
               <line x1="9" y1="14" x2="15" y2="14"></line>
             </svg>
-            <span>Add child folder</span>
+            <span>{% trans "Add child folder" %}</span>
           </button>
           <button type="button"
                   class="folder-action-menu-item folder-action-rename rename-folder-btn"
@@ -73,7 +74,7 @@
               <path d="M12 20h9"></path>
               <path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"></path>
             </svg>
-            <span>Rename</span>
+            <span>{% trans "Rename" %}</span>
           </button>
           <button type="button"
                   class="folder-action-menu-item folder-action-delete delete-folder-btn"
@@ -84,7 +85,7 @@
               <polyline points="3 6 5 6 21 6"></polyline>
               <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path>
             </svg>
-            <span>Delete</span>
+            <span>{% trans "Delete" %}</span>
           </button>
         </div>
       </div>

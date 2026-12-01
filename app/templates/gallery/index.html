@@ -1,13 +1,13 @@
 {% extends 'base.html' %}
-{% load static %}
+{% load static i18n %}
 
 {% block title %}
   {% if active_folder %}
-    {{ active_folder.name }} — Sane Gallery
+    {{ active_folder.name }} — {% trans "Sane Gallery" %}
   {% elif all_media_mode %}
-    All Media — Sane Gallery
+    {% trans "All Media — Sane Gallery" %}
   {% else %}
-    Sane Gallery
+    {% trans "Sane Gallery" %}
   {% endif %}
 {% endblock %}
 
@@ -36,6 +36,7 @@
         {% endif %}
         {% if photos %}
           {% include 'gallery/partials/grid.html' %}
+          {% include 'gallery/partials/pagination.html' %}
         {% elif not child_folders %}
           {% include 'gallery/partials/empty_state.html' %}
         {% endif %}
