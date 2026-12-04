@@ -96,8 +96,19 @@ STATICFILES_DIRS = [BASE_DIR / 'static']
 STATIC_ROOT = BASE_DIR / 'staticfiles'
 
 # Media files
+# Production overrides STORAGES["default"] with Azure Blob Storage and sets MEDIA_ROOT = None.
+# Development configures local MEDIA_ROOT only when USE_AZURE_STORAGE is disabled.
 MEDIA_URL = '/media/'
-MEDIA_ROOT = BASE_DIR / 'media'
+MEDIA_ROOT = None
+
+STORAGES = {
+    'default': {
+        'BACKEND': 'django.core.files.storage.FileSystemStorage',
+    },
+    'staticfiles': {
+        'BACKEND': 'django.contrib.staticfiles.storage.StaticFilesStorage',
+    },
+}
 
 # File upload limits (100 MB max)
 DATA_UPLOAD_MAX_MEMORY_SIZE = 104857600

@@ -1,4 +1,3 @@
-import os
 from collections import deque
 from django.conf import settings
 from django.db import models, transaction
@@ -414,10 +413,12 @@ class Photo(models.Model):
 
 @receiver(post_delete, sender=Photo)
 def auto_delete_photo_files_on_delete(sender, instance, **kwargs):
-    """Deletes files from filesystem when corresponding Photo object is deleted."""
+    """Deletes stored media files via Django's storage backend when a Photo is deleted."""
     for field in [instance.original_file, instance.preview_image, instance.thumbnail]:
-        if field and hasattr(field, 'path') and os.path.isfile(field.path):
+        if field and field.name:
             try:
-                os.remove(field.path)
+                storage = field.storage
+                if storage.exists(field.name):
+                    storage.delete(field.name)
             except Exception:
                 pass

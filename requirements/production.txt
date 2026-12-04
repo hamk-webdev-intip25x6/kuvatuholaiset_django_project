@@ -2,3 +2,4 @@
 gunicorn>=21.2.0
 psycopg2-binary>=2.9.9
 django-storages[azure]>=1.14.0
+azure-storage-blob>=12.19.0

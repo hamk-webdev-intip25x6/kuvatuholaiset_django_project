@@ -329,8 +329,9 @@ class FolderHierarchyViewAndDeletionTests(TestCase):
                 child = Folder.objects.create(owner=self.user_a, name='Child', parent=parent)
                 grandchild = Folder.objects.create(owner=self.user_a, name='Grandchild', parent=child)
                 photo = self._create_photo(self.user_a, grandchild, 'deep.jpg')
-                photo_path = photo.original_file.path
-                self.assertTrue(os.path.isfile(photo_path))
+                photo_name = photo.original_file.name
+                storage = photo.original_file.storage
+                self.assertTrue(storage.exists(photo_name))
 
                 # 1. Empty folder deletes without confirm_recursive
                 resp_empty = self.client_a.post(
@@ -379,7 +380,7 @@ class FolderHierarchyViewAndDeletionTests(TestCase):
                 self.assertEqual(resp_confirmed.json()['deleted_folders'], 3)
                 self.assertFalse(Folder.objects.filter(id__in=[parent.id, child.id, grandchild.id]).exists())
                 self.assertFalse(Photo.objects.filter(id=photo.id).exists())
-                self.assertFalse(os.path.isfile(photo_path))
+                self.assertFalse(storage.exists(photo_name))
 
     def test_authorization_and_cross_user_isolation_for_hierarchy_endpoints(self):
         alice_root = Folder.objects.create(owner=self.user_a, name='AliceSecret')

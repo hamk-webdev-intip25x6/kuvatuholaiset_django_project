@@ -1207,3 +1207,38 @@ This log provides a human-readable, chronological record of all changes, directi
 ### 3. Rationale & Architecture Decisions (Why It Was Done)
 - **Reliable image contrast:** The existing dark/light navigation tokens provide a semi-opaque surface, border, and appropriately contrasting foreground without relying on blend-mode rendering differences.
 - **Accessible interaction:** A 48px control exceeds the requested touch-target minimum; its translated accessible name communicates the action, while the contrasting focus treatment remains visible over either image tone.
+
+
+---
+
+## [2026-12-04] - Migrate Django Media Storage from Local Filesystem to Azure Blob Storage
+
+### 1. User Directive & Intent Reflection
+- **What the user asked:**
+  - Perform a complete impact analysis of all media storage, `MEDIA_ROOT`, `MEDIA_URL`, `os.path`, `pathlib`, file opening/directory creation, templates, JavaScript, forms, signals, management commands, and image processing before making changes.
+  - Replace local filesystem media storage with Azure Blob Storage (`django-storages` and `azure-storage-blob`) so production has zero local disk dependency for user-uploaded files.
+  - Preserve existing directory hierarchy (`users/<user_id>/<subfolder>/YYYY/MM/<uuid><ext>`), URL behavior, image/RAW/GIF processing, and template/JS functionality with minimal, surgical changes.
+  - Use placeholder settings and environment variables (`os.getenv(...)`) only—never hardcode credentials—with clear Azure Portal instructions and Azure Key Vault / Managed Identity readiness.
+  - Update `requirements.txt` and explain why each dependency is required.
+
+### 2. Actions Taken (What Was Done)
+1. **Dependencies & Environment Template ([requirements.txt](./requirements.txt), [requirements/production.txt](./requirements/production.txt), [.env.example](./.env.example)):**
+   - Added `django-storages>=1.14.0` and `azure-storage-blob>=12.19.0` to `requirements.txt` and `azure-storage-blob>=12.19.0` alongside `django-storages[azure]>=1.14.0` in `requirements/production.txt`.
+   - Updated `.env.example` with non-secret placeholder variables (`AZURE_STORAGE_ACCOUNT_NAME`, `AZURE_STORAGE_CONTAINER`, `AZURE_STORAGE_BLOB_ENDPOINT`, `AZURE_CUSTOM_DOMAIN`, `AZURE_STORAGE_ACCOUNT_KEY`, `AZURE_STORAGE_CONNECTION_STRING`, `AZURE_URL_EXPIRATION_SECS`, `USE_AZURE_STORAGE`) and Azure Key Vault secret-name mappings.
+2. **Storage Configuration ([app/config/settings/base.py](./app/config/settings/base.py), [app/config/settings/development.py](./app/config/settings/development.py), [app/config/settings/production.py](./app/config/settings/production.py)):**
+   - Moved local `MEDIA_ROOT = BASE_DIR / 'media'` out of `base.py` (setting `MEDIA_ROOT = None` in `base.py` and `production.py`), keeping local `FileSystemStorage` in `development.py` when `USE_AZURE_STORAGE` is false and enabling `storages.backends.azure_storage.AzureStorage` when `USE_AZURE_STORAGE=True`.
+   - Configured Django 5.x `STORAGES["default"]` to `storages.backends.azure_storage.AzureStorage` in `production.py` with documented placeholders (`REPLACE_WITH_STORAGE_ACCOUNT_NAME`, `REPLACE_WITH_CONTAINER_NAME`, `REPLACE_WITH_BLOB_ENDPOINT`), `os.getenv(...)` lookups, `AZURE_SSL = True`, `AZURE_OVERWRITE_FILES = False`, `AZURE_URL_EXPIRATION_SECS = 3600`, and documentation for Azure Portal values, Managed Identity (`DefaultAzureCredential`), and Key Vault secret names.
+3. **Eliminated Local Filesystem Media Dependencies:**
+   - **[app/apps/gallery/services/storage_service.py](./app/apps/gallery/services/storage_service.py):** Removed `settings.MEDIA_ROOT`, `os.path.realpath`, `os.path.commonpath`, and `os.path.isfile` from `validate_user_media_access`; now validates path safety, enforces $O(1)$ `users/<user_id>/` partition isolation, and checks existence via `default_storage.exists(normalized_key)`.
+   - **[app/apps/gallery/models.py](./app/apps/gallery/models.py):** Updated `auto_delete_photo_files_on_delete` `post_delete` signal to delete files via `field.storage.exists(field.name)` and `field.storage.delete(field.name)` instead of `field.path` / `os.path.isfile` / `os.remove`.
+   - **[app/apps/gallery/views.py](./app/apps/gallery/views.py):** Updated `photo_download` to check `storage.exists(photo.original_file.name)` and stream via `photo.original_file.open('rb')`, and updated `protected_media_serve` to stream via `default_storage.open(storage_path, 'rb')` with `mimetypes.guess_type`.
+   - **[app/apps/gallery/services/image_processor.py](./app/apps/gallery/services/image_processor.py):** Hardened the `rawpy` temporary scratch fallback with `try...finally` cleanup so ephemeral temp files are always removed even if decoding fails.
+4. **Tests & Verification ([app/apps/gallery/tests/test_azure_storage_migration.py](./app/apps/gallery/tests/test_azure_storage_migration.py), [app/apps/gallery/tests/test_uploads.py](./app/apps/gallery/tests/test_uploads.py), [app/apps/gallery/tests/test_photo_move.py](./app/apps/gallery/tests/test_photo_move.py), [app/apps/gallery/tests/test_folder_hierarchy.py](./app/apps/gallery/tests/test_folder_hierarchy.py), [app/apps/accounts/tests.py](./app/apps/accounts/tests.py)):**
+   - Replaced `.path` / `os.path.isfile` media assertions in existing tests with storage-agnostic `storage.exists()` and `field.open('rb')`.
+   - Added `test_azure_storage_migration.py` covering `requirements.txt`, `production.py` placeholders/Key Vault env vars/`MEDIA_ROOT = None`, `development.py` `USE_AZURE_STORAGE` toggle, full upload/render/download/protected-serve/delete/avatar lifecycle against an in-memory cloud `Storage` backend (where `.path` raises `NotImplementedError`), and RAW temp cleanup.
+
+### 3. Rationale & Architecture Decisions (Why It Was Done)
+- **Django 5.x `STORAGES["default"]`:** Django 5.1+ removed `DEFAULT_FILE_STORAGE`, so configuring `STORAGES["default"]` with `storages.backends.azure_storage.AzureStorage` is the standard, forward-compatible integration with zero custom storage backend code and zero model migrations required.
+- **Preserving Hierarchy & URLs:** Existing `upload_to` callables (`users/<user_id>/<subfolder>/YYYY/MM/<uuid><ext>`) already emit POSIX forward-slash keys, which map directly to Azure Blob virtual directories, and templates/JS already consume `.url` dynamically.
+- **Zero Local Disk Assumptions:** Removing `.path`, `os.path.isfile`, `os.remove`, `open(local_path)`, and production `MEDIA_ROOT` ensures compatibility with Azure App Service (Linux) ephemeral containers, while `AZURE_URL_EXPIRATION_SECS` supports time-limited SAS URLs on private containers.
+- **Secretless & Key Vault Ready:** All sensitive settings read from `os.getenv(...)` with `None` credential defaults when Managed Identity is adopted later.

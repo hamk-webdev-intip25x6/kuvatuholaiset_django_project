@@ -306,9 +306,10 @@ class PhotoBulkDeleteTests(TestCase):
                 p1 = self._create_photo(self.user_a, self.folder_a, 'd1.jpg')
                 p2 = self._create_photo(self.user_a, self.folder_a, 'd2.jpg')
                 p_keep = self._create_photo(self.user_a, self.folder_a, 'keep.jpg')
-                path1 = p1.original_file.path
-                path2 = p2.original_file.path
-                path_keep = p_keep.original_file.path
+                name1 = p1.original_file.name
+                name2 = p2.original_file.name
+                name_keep = p_keep.original_file.name
+                storage = p1.original_file.storage
 
                 csrf_client = Client(enforce_csrf_checks=True)
                 login_get = csrf_client.get(reverse('login'))
@@ -334,9 +335,9 @@ class PhotoBulkDeleteTests(TestCase):
 
                 self.assertFalse(Photo.objects.filter(id__in=[p1.id, p2.id]).exists())
                 self.assertTrue(Photo.objects.filter(id=p_keep.id).exists())
-                self.assertFalse(os.path.isfile(path1))
-                self.assertFalse(os.path.isfile(path2))
-                self.assertTrue(os.path.isfile(path_keep))
+                self.assertFalse(storage.exists(name1))
+                self.assertFalse(storage.exists(name2))
+                self.assertTrue(storage.exists(name_keep))
 
     def test_prevents_partial_delete_and_enforces_ownership_isolation(self):
         with tempfile.TemporaryDirectory() as tmp_media:

@@ -1,8 +1,7 @@
 import os
 import uuid
-from pathlib import Path
+from django.core.files.storage import default_storage
 from django.utils import timezone
-from django.conf import settings
 
 
 def generate_user_media_path(instance, filename, subfolder, target_ext=None):
@@ -53,19 +52,25 @@ def upload_profile_picture_to(instance, filename):
 
 def validate_user_media_access(user, path):
     """
-    Strict security validation for user media requests:
-    1. Rejects null bytes and path traversal patterns ('..').
+    Strict security validation for user media requests (storage-backend agnostic):
+    1. Rejects null bytes, drive prefixes, and path traversal patterns ('..').
     2. Fast O(1) user partition validation: if path begins with 'users/<user_id>/',
-       guarantees the requesting user matches that user_id before touching disk or DB.
-    3. Resolves canonical real path and verifies it strictly resides within MEDIA_ROOT.
-    
-    Returns (is_allowed: bool, full_path: str or None).
+       guarantees the requesting user matches that user_id before querying storage or DB.
+    3. Verifies blob/file existence via Django's configured default_storage
+       (works identically with Azure Blob Storage and local FileSystemStorage).
+
+    Returns (is_allowed: bool, storage_path: str or None).
     """
     if not path or '\x00' in path or '..' in path:
         return False, None
 
     clean_path = path.strip('/\\').replace('\\', '/')
+    if not clean_path or (len(clean_path) >= 2 and clean_path[1] == ':'):
+        return False, None
+
     parts = [p for p in clean_path.split('/') if p]
+    if not parts or any(p in ('.', '..') for p in parts):
+        return False, None
 
     # Fast O(1) partition check
     if len(parts) >= 2 and parts[0] == 'users':
@@ -73,18 +78,11 @@ def validate_user_media_access(user, path):
         if str(user.id) != partition_user_id:
             return False, None
 
-    media_root = os.path.realpath(str(settings.MEDIA_ROOT))
-    full_path = os.path.realpath(os.path.join(media_root, clean_path))
-
-    # Path traversal guard: must be strictly inside MEDIA_ROOT
+    normalized_key = '/'.join(parts)
     try:
-        common = os.path.commonpath([media_root, full_path])
-        if common != media_root:
+        if not default_storage.exists(normalized_key):
             return False, None
-    except ValueError:
+    except Exception:
         return False, None
 
-    if not os.path.isfile(full_path):
-        return False, None
-
-    return True, full_path
+    return True, normalized_key

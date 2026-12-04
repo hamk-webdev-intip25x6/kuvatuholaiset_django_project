@@ -1,7 +1,8 @@
 import json
-import os
+import mimetypes
 from urllib.parse import urlsplit
 from django.conf import settings
+from django.core.files.storage import default_storage
 from django.shortcuts import render, redirect, get_object_or_404
 from django.urls import reverse
 from django.contrib.auth.decorators import login_required
@@ -586,7 +587,7 @@ def photo_update(request, pk):
 def photo_delete(request, pk):
     photo = get_object_or_404(Photo, id=pk, owner=request.user)
     filename = photo.original_filename
-    photo.delete()  # Files on disk deleted via signal
+    photo.delete()  # Stored media files deleted via post_delete signal
     return JsonResponse({
         'success': True,
         'message': _("Deleted %(filename)s.") % {'filename': filename}
@@ -719,38 +720,47 @@ def photo_bulk_delete(request):
 @require_safe
 def photo_download(request, pk):
     photo = get_object_or_404(Photo, id=pk, owner=request.user)
-    if not photo.original_file or not os.path.isfile(photo.original_file.path):
-        raise Http404(_("Original file not found on disk."))
-    response = FileResponse(open(photo.original_file.path, 'rb'), as_attachment=True, filename=photo.original_filename)
-    return response
+    if not photo.original_file or not photo.original_file.name:
+        raise Http404(_("Original file not found."))
+    storage = photo.original_file.storage
+    if not storage.exists(photo.original_file.name):
+        raise Http404(_("Original file not found."))
+    file_handle = photo.original_file.open('rb')
+    return FileResponse(file_handle, as_attachment=True, filename=photo.original_filename)
 
 
 @login_required
 @require_safe
 def protected_media_serve(request, path):
     """
-    Safely serves user media files ensuring strict ownership isolation:
-    1. Fast O(1) user partition validation.
-    2. Path traversal security checks.
+    Safely serves user media files via Django's configured storage backend
+    ensuring strict ownership isolation:
+    1. Fast O(1) user partition validation & traversal rejection.
+    2. Storage existence check (Azure Blob Storage or local FileSystemStorage).
     3. Database-level ownership verification.
     """
-    is_allowed, full_path = validate_user_media_access(request.user, path)
+    is_allowed, storage_path = validate_user_media_access(request.user, path)
     if not is_allowed:
         raise Http404(_("Media file not found or permission denied."))
 
     # Find the photo or user profile picture in database to confirm ownership
     normalized_path = path.replace('\\', '/')
     has_photo = Photo.objects.filter(
+        Q(original_file=storage_path) | Q(preview_image=storage_path) | Q(thumbnail=storage_path) |
         Q(original_file=normalized_path) | Q(preview_image=normalized_path) | Q(thumbnail=normalized_path) |
         Q(original_file=path) | Q(preview_image=path) | Q(thumbnail=path),
         owner=request.user
     ).exists()
     has_profile_pic = UserProfile.objects.filter(
-        Q(profile_picture=normalized_path) | Q(profile_picture=path),
+        Q(profile_picture=storage_path) | Q(profile_picture=normalized_path) | Q(profile_picture=path),
         user=request.user
     ).exists()
 
     if not has_photo and not has_profile_pic:
         raise Http404(_("Media file not found or permission denied."))
 
-    return FileResponse(open(full_path, 'rb'))
+    content_type, _encoding = mimetypes.guess_type(storage_path)
+    file_handle = default_storage.open(storage_path, 'rb')
+    if content_type:
+        return FileResponse(file_handle, content_type=content_type)
+    return FileResponse(file_handle)

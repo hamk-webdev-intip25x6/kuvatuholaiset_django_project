@@ -302,8 +302,9 @@ class AccountSettingsTests(TestCase):
                 self.assertEqual(resp1.status_code, 200)
                 profile = UserProfile.objects.get(user=self.user_a)
                 self.assertTrue(profile.profile_picture.name.startswith(f"users/{self.user_a.id}/profile/"))
-                first_path = profile.profile_picture.path
-                self.assertTrue(os.path.isfile(first_path))
+                first_name = profile.profile_picture.name
+                storage = profile.profile_picture.storage
+                self.assertTrue(storage.exists(first_name))
 
                 # Owner can fetch avatar via protected media serve; User B gets 404
                 media_url = profile.profile_picture.url
@@ -317,17 +318,17 @@ class AccountSettingsTests(TestCase):
                 resp2 = self.client_a.post(self.picture_url, {'profile_picture': avatar2}, follow=True)
                 self.assertEqual(resp2.status_code, 200)
                 profile.refresh_from_db()
-                second_path = profile.profile_picture.path
-                self.assertNotEqual(first_path, second_path)
-                self.assertFalse(os.path.isfile(first_path))
-                self.assertTrue(os.path.isfile(second_path))
+                second_name = profile.profile_picture.name
+                self.assertNotEqual(first_name, second_name)
+                self.assertFalse(storage.exists(first_name))
+                self.assertTrue(storage.exists(second_name))
 
                 # Remove profile picture
                 resp_rem = self.client_a.post(self.remove_picture_url, follow=True)
                 self.assertEqual(resp_rem.status_code, 200)
                 profile.refresh_from_db()
                 self.assertFalse(bool(profile.profile_picture))
-                self.assertFalse(os.path.isfile(second_path))
+                self.assertFalse(storage.exists(second_name))
 
     def test_profile_picture_upload_rejections(self):
         with tempfile.TemporaryDirectory() as tmp_media:
@@ -370,7 +371,8 @@ class AccountSettingsTests(TestCase):
                 avatar = self._make_image_upload('avatar.jpg', fmt='JPEG', size=(120, 120), content_type='image/jpeg')
                 self.client_a.post(self.picture_url, {'profile_picture': avatar})
                 profile = UserProfile.objects.get(user=self.user_a)
-                avatar_path = profile.profile_picture.path
+                avatar_name = profile.profile_picture.name
+                avatar_storage = profile.profile_picture.storage
 
                 root_folder = Folder.objects.create(owner=self.user_a, name='Root')
                 child_folder = Folder.objects.create(owner=self.user_a, name='Child', parent=root_folder)
@@ -387,9 +389,10 @@ class AccountSettingsTests(TestCase):
                     height=100,
                 )
                 photo.tags.add(tag)
-                photo_path = photo.original_file.path
-                self.assertTrue(os.path.isfile(avatar_path))
-                self.assertTrue(os.path.isfile(photo_path))
+                photo_name = photo.original_file.name
+                photo_storage = photo.original_file.storage
+                self.assertTrue(avatar_storage.exists(avatar_name))
+                self.assertTrue(photo_storage.exists(photo_name))
 
                 # Step 1: GET separate confirmation screen
                 resp_confirm_page = self.client_a.get(self.delete_url)
@@ -437,8 +440,8 @@ class AccountSettingsTests(TestCase):
                 self.assertFalse(Folder.objects.filter(owner_id=user_a_id).exists())
                 self.assertFalse(Photo.objects.filter(owner_id=user_a_id).exists())
                 self.assertFalse(Tag.objects.filter(owner_id=user_a_id).exists())
-                self.assertFalse(os.path.isfile(avatar_path))
-                self.assertFalse(os.path.isfile(photo_path))
+                self.assertFalse(avatar_storage.exists(avatar_name))
+                self.assertFalse(photo_storage.exists(photo_name))
 
                 # User B remains completely unaffected
                 self.assertTrue(self.UserModel.objects.filter(id=self.user_b.id).exists())

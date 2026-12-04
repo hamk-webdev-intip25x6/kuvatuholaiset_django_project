@@ -106,16 +106,17 @@ class UploadAndProcessingTests(TestCase):
         self.assertTrue(photo.original_file.name.startswith(f"users/{self.user.id}/originals/"))
         self.assertTrue(photo.thumbnail.name.startswith(f"users/{self.user.id}/thumbnails/"))
         self.assertTrue(photo.preview_image.name.startswith(f"users/{self.user.id}/previews/"))
-        self.assertTrue(os.path.isfile(photo.original_file.path))
-        self.assertTrue(os.path.isfile(photo.thumbnail.path))
+        orig_name = photo.original_file.name
+        thumb_name = photo.thumbnail.name
+        storage = photo.original_file.storage
+        self.assertTrue(storage.exists(orig_name))
+        self.assertTrue(storage.exists(thumb_name))
 
-        # Test safe deletion: deleting photo removes file from disk
-        orig_path = photo.original_file.path
-        thumb_path = photo.thumbnail.path
+        # Test safe deletion: deleting photo removes file from storage
         photo.delete()
 
-        self.assertFalse(os.path.isfile(orig_path))
-        self.assertFalse(os.path.isfile(thumb_path))
+        self.assertFalse(storage.exists(orig_name))
+        self.assertFalse(storage.exists(thumb_name))
 
 
 
@@ -160,10 +161,11 @@ class GifAnimationAndSecurityTests(TestCase):
                 self.assertTrue(bool(photo.thumbnail))
 
                 # Stored original retains all 3 frames
-                with Image.open(photo.original_file.path) as stored_img:
-                    self.assertEqual(stored_img.format, 'GIF')
-                    self.assertGreater(getattr(stored_img, 'n_frames', 1), 1)
-                    self.assertEqual(stored_img.n_frames, 3)
+                with photo.original_file.open('rb') as stored_fh:
+                    with Image.open(stored_fh) as stored_img:
+                        self.assertEqual(stored_img.format, 'GIF')
+                        self.assertGreater(getattr(stored_img, 'n_frames', 1), 1)
+                        self.assertEqual(stored_img.n_frames, 3)
 
                 # Grid data-preview-url and detail JSON point to animated original_file.url
                 index_resp = self.client.get(f"{reverse('gallery:index')}?folder={self.folder.id}")
@@ -196,8 +198,9 @@ class GifAnimationAndSecurityTests(TestCase):
                 self.assertEqual(resp.status_code, 302)
                 photo = Photo.objects.get(owner=self.user, original_filename='single.gif')
                 self.assertEqual(photo.file_format, 'GIF')
-                with Image.open(photo.original_file.path) as stored_img:
-                    self.assertEqual(getattr(stored_img, 'n_frames', 1), 1)
+                with photo.original_file.open('rb') as stored_fh:
+                    with Image.open(stored_fh) as stored_img:
+                        self.assertEqual(getattr(stored_img, 'n_frames', 1), 1)
 
     def test_oversized_animated_gif_rejected(self):
         # 1. Excessive dimensions (exceeds MAX_GIF_DIMENSION)

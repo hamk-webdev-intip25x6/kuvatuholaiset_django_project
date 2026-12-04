@@ -135,7 +135,8 @@ def process_image_file(uploaded_file, filename):
                 base_image = Image.fromarray(rgb_array)
                 width, height = base_image.size
         except Exception as e:
-            # Fallback attempt writing to temporary file
+            # Fallback attempt writing to ephemeral OS scratch file for rawpy formats requiring a path
+            tf_path = None
             try:
                 with tempfile.NamedTemporaryFile(suffix=ext, delete=False) as tf:
                     tf.write(raw_bytes)
@@ -144,9 +145,14 @@ def process_image_file(uploaded_file, filename):
                     rgb_array = raw.postprocess(use_camera_wb=True, half_size=False)
                     base_image = Image.fromarray(rgb_array)
                     width, height = base_image.size
-                os.remove(tf_path)
             except Exception as e2:
                 raise ValueError(_("Failed to decode RAW file '%(filename)s': %(error)s") % {'filename': filename, 'error': str(e2)})
+            finally:
+                if tf_path and os.path.exists(tf_path):
+                    try:
+                        os.remove(tf_path)
+                    except OSError:
+                        pass
 
         # Try extracting EXIF metadata date using exifread
         try:
