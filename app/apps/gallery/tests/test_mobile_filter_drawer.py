@@ -72,6 +72,7 @@ class MobileFilterDrawerTemplateAndCssTests(TestCase):
                 self.assertIn('id="gallery-search-input"', html)
                 self.assertIn('id="gallery-search-add-btn"', html)
                 self.assertIn('id="gallery-search-scope"', html)
+                self.assertIn('id="loupe-lens" aria-hidden="true"', html)
                 self.assertIn('id="sort-menu-btn"', html)
                 self.assertIn('id="sort-dropdown-menu"', html)
                 self.assertIn('id="tab-all-media"', html)
@@ -96,6 +97,11 @@ class MobileFilterDrawerTemplateAndCssTests(TestCase):
         self.assertIn('.mobile-filter-drawer.is-selecting .toolbar-controls', css_text)
         self.assertIn('.mobile-filter-drawer.is-selecting .gallery-tabs-container', css_text)
         self.assertIn('white-space: nowrap;', css_text)
+        self.assertIn('.lightbox-viewport.loupe-active', css_text)
+        self.assertIn('.loupe-lens.is-visible', css_text)
+        self.assertIn('z-index: 1100;', css_text)
+        self.assertIn('z-index: 1101;', css_text)
+        self.assertIn('z-index: 1200;', css_text)
 
     def test_mobile_filter_drawer_i18n_translations(self):
         with tempfile.TemporaryDirectory() as tmp_media:

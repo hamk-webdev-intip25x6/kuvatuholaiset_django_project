@@ -1,4 +1,5 @@
 import io
+from django.contrib import admin
 from django.test import TestCase, Client
 from django.contrib.auth import get_user_model
 from django.urls import reverse
@@ -99,6 +100,39 @@ class AuthAndIsolationTests(TestCase):
         # Test protected media view blocks other users
         resp = self.client_b.get(f"/media/{self.photo_a.original_file.name}")
         self.assertEqual(resp.status_code, 404)
+
+    def test_staff_cannot_serve_user_a_media(self):
+        staff_user = User.objects.create_user(username='staffuser', password='Password123!')
+        staff_user.is_staff = True
+        staff_user.is_superuser = True
+        staff_user.save(update_fields=['is_staff', 'is_superuser'])
+        staff_client = Client()
+        staff_client.force_login(staff_user)
+
+        resp = staff_client.get(f"/media/{self.photo_a.original_file.name}")
+        self.assertEqual(resp.status_code, 404)
+
+    def test_gallery_models_are_not_registered_or_accessible_in_admin(self):
+        self.assertFalse(admin.site.is_registered(Photo))
+        self.assertFalse(admin.site.is_registered(Folder))
+        self.assertFalse(admin.site.is_registered(Tag))
+
+        staff_user = User.objects.create_user(username='adminuser', password='Password123!')
+        staff_user.is_staff = True
+        staff_user.is_superuser = True
+        staff_user.save(update_fields=['is_staff', 'is_superuser'])
+        admin_client = Client()
+        admin_client.force_login(staff_user)
+
+        for model_path in ('photo', 'folder', 'tag'):
+            response = admin_client.get(f'/admin/gallery/{model_path}/')
+            self.assertEqual(response.status_code, 404)
+
+    def test_user_b_cannot_download_user_a_photo(self):
+        response = self.client_b.get(
+            reverse('gallery:photo_download', kwargs={'pk': self.photo_a.id})
+        )
+        self.assertEqual(response.status_code, 404)
 
     def test_path_traversal_is_blocked(self):
         # Path traversal with .. should be rejected

@@ -120,7 +120,21 @@ Build and verify **Sane Gallery**, a responsive, secure Django web application f
 - [x] Allow individual filter removal and clearing all search terms, preserving unrelated folder, sort, and gallery state.
 - [x] Style the controls for desktop and mobile, localize labels, and cover matching, removal, clear-all, and rendered controls with regression tests.
 
+## Phase 13: Admin & Media Access Isolation
+- [x] Remove Django admin registration for gallery media and related Folder/Tag models.
+- [x] Enforce media path partition and database ownership checks for staff as well as regular users.
+- [x] Test that gallery model admin URLs return 404 and cross-owner media/download access is denied.
+
+## Phase 14: Loupe & Image Viewer Lifecycle
+- [x] Attach loupe pointer/touch listeners only while active and remove listeners, lens styles, and state on close, reset, navigation, and viewer dismissal.
+- [x] Dismiss the viewer or loupe on external navigation, application overlays/state changes, image changes, and page lifecycle transitions.
+- [x] Restore prior page scrolling and focus when the viewer closes; prevent duplicate loupe listeners across repeated open/close cycles.
+- [x] Establish predictable stacking tiers for drawers, viewer controls, navigation, dialogs, and toasts, and verify markup/styles and lifecycle behavior.
+
 ## Decision & Progress Log
+- **Loupe & Viewer Lifecycle:** Keep the magnifier DOM node inside the viewer, but attach its pointer/touch listeners only while magnification is enabled. Explicit cleanup resets its styles and active state; viewer dismissal restores prior body overflow, scroll position, and focus. External clicks, app overlays, photo-list changes, navigation, and page hiding dismiss stale viewer state.
+- **Overlay Layering:** Use deterministic tiers: gallery drawers (up to 410), viewer (1000 with internal controls), mobile navigation (1100), dialogs (1200), and toasts (2000). Lifecycle handlers close the viewer when unrelated overlays open instead of depending on stacking to hide a stale lens.
+- **Gallery Admin & Staff Media Isolation:** Keep Gallery models available to application views and the database, but do not register them with Django admin. Treat staff as ordinary owners at protected media endpoints: user-partition validation and matching Photo/UserProfile ownership are both required before a file is served.
 - **Multi-Term Search Filter Semantics:** Repeated `f` URL parameters represent independent case-insensitive terms. “INCLUDES ALL” chains owner-scoped photo predicates so every term must match a filename, description, or tag; “INCLUDES ONE” ORs those predicates. URL-backed chips support removal one at a time, and CLEAR removes all search text/terms while retaining the current folder and other gallery state.
 - **Initial Plan:** Chose Django Templates + Vanilla CSS/JS over a separate SPA bundler to maximize reliability, keep server-side auth/CSRF simple, and ensure fast rendering on both desktop and mobile browsers.
 - **RAW Support Strategy:** Use `rawpy` to convert camera RAW files into RGB buffers on upload so `Pillow` can produce fast JPEG previews/thumbnails while preserving the original RAW file on disk.

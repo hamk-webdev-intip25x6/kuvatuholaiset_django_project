@@ -66,6 +66,11 @@ class LightboxViewer {
     this.fullResState = 'idle';
     this.activeObjectUrl = null;
     this.detailPromise = null;
+    this.loupeActive = false;
+    this.loupeListeners = null;
+    this.returnFocusElement = null;
+    this.previousBodyOverflow = '';
+    this.previousScrollPosition = null;
 
     this.init();
   }
@@ -109,6 +114,9 @@ class LightboxViewer {
     if (this.fullResBtn) {
       this.fullResBtn.addEventListener('click', () => this.loadFullResolution());
     }
+    if (this.downloadBtn) {
+      this.downloadBtn.addEventListener('click', () => this.closeLoupe());
+    }
 
     // Panning events
     this.initPanning();
@@ -118,6 +126,7 @@ class LightboxViewer {
 
     // Keyboard navigation
     this.initKeyboard();
+    this.initApplicationLifecycle();
 
     // Sub-bar actions
     if (this.favToggleBtn) {
@@ -181,32 +190,73 @@ class LightboxViewer {
     cards.forEach((card, idx) => {
       card.addEventListener('click', () => {
         if (this.isSelectionModeActive()) return;
-        this.open(idx);
+        this.open(idx, card);
       });
     });
   }
 
-  open(index) {
+  open(index, returnFocusElement = document.activeElement) {
     if (index < 0 || index >= this.photos.length) return;
+    this.closeLoupe();
+    if (!this.modal.classList.contains('active')) {
+      this.returnFocusElement = returnFocusElement;
+      this.previousBodyOverflow = document.body.style.overflow;
+      this.previousScrollPosition = { x: window.scrollX, y: window.scrollY };
+    }
+
     this.currentIndex = index;
     this.currentPhoto = this.photos[index];
     this.resetTransform();
 
     this.modal.classList.add('active');
     document.body.style.overflow = 'hidden';
+    if (this.closeBtn) this.closeBtn.focus({ preventScroll: true });
 
     this.loadImage(this.currentPhoto);
   }
 
-  close() {
+  close(restoreFocus = true) {
+    const wasActive = this.modal.classList.contains('active');
+    this.closeLoupe();
     this.modal.classList.remove('active');
     this.toggleDrawer(false);
     this.revokeObjectUrl();
-    document.body.style.overflow = '';
+    this.setFullResButtonState('idle');
+    this.clearStatusMessage();
+    this.isPanning = false;
+    if (this.viewport) this.viewport.classList.remove('panning');
+    if (this.mainImg) {
+      this.mainImg.removeAttribute('src');
+      this.mainImg.alt = '';
+    }
+
+    if (!wasActive) return;
+
+    this.currentPhoto = null;
+    this.currentIndex = -1;
+    this.detailPromise = null;
+    document.body.style.overflow = this.previousBodyOverflow;
+
+    if (this.previousScrollPosition) {
+      window.scrollTo(this.previousScrollPosition.x, this.previousScrollPosition.y);
+      this.previousScrollPosition = null;
+    }
+
+    const focusTarget = this.returnFocusElement;
+    this.returnFocusElement = null;
+    if (
+      restoreFocus &&
+      focusTarget &&
+      focusTarget.isConnected &&
+      typeof focusTarget.focus === 'function'
+    ) {
+      focusTarget.focus({ preventScroll: true });
+    }
   }
 
   prev() {
     if (this.photos.length <= 1) return;
+    this.closeLoupe();
     this.currentIndex = (this.currentIndex - 1 + this.photos.length) % this.photos.length;
     this.currentPhoto = this.photos[this.currentIndex];
     this.resetTransform();
@@ -215,6 +265,7 @@ class LightboxViewer {
 
   next() {
     if (this.photos.length <= 1) return;
+    this.closeLoupe();
     this.currentIndex = (this.currentIndex + 1) % this.photos.length;
     this.currentPhoto = this.photos[this.currentIndex];
     this.resetTransform();
@@ -267,6 +318,7 @@ class LightboxViewer {
 
   loadImage(photo) {
     if (!photo) return;
+    this.closeLoupe();
     const requestedPhotoId = photo.id;
     if (this.filenameLabel) this.filenameLabel.textContent = photo.filename;
 
@@ -381,7 +433,7 @@ class LightboxViewer {
       this.activeObjectUrl = objectUrl;
       this.mainImg.src = objectUrl;
 
-      if (this.loupeLevel > 1.0 && this.loupeLens && this.loupeLens.style.display === 'block') {
+      if (this.loupeActive && this.loupeLens && this.loupeLens.classList.contains('is-visible')) {
         this.loupeLens.style.backgroundImage = `url('${objectUrl}')`;
       }
 
@@ -442,6 +494,7 @@ class LightboxViewer {
   }
 
   setZoom(val) {
+    this.closeLoupe();
     this.zoomLevel = Math.max(1.0, Math.min(4.0, val));
     if (this.zoomSlider) this.zoomSlider.value = this.zoomLevel;
     if (this.zoomReadout) this.zoomReadout.textContent = `${this.zoomLevel.toFixed(1)}x`;
@@ -454,32 +507,34 @@ class LightboxViewer {
   }
 
   setLoupe(val) {
-    this.loupeLevel = Math.max(1.0, Math.min(4.0, val));
-    if (this.loupeSlider) this.loupeSlider.value = this.loupeLevel;
-    if (this.loupeReadout) this.loupeReadout.textContent = `${this.loupeLevel.toFixed(1)}x`;
-
-    if (this.loupeLevel <= 1.0) {
-      this.loupeLens.style.display = 'none';
+    const level = Math.max(1.0, Math.min(4.0, val));
+    if (!Number.isFinite(level)) return;
+    if (level <= 1.0) {
+      this.closeLoupe();
+      return;
     }
+
+    this.loupeLevel = level;
+    if (this.loupeSlider) this.loupeSlider.value = level;
+    if (this.loupeReadout) this.loupeReadout.textContent = `${level.toFixed(1)}x`;
+    this.openLoupe();
   }
 
   rotate(deltaDeg) {
+    this.closeLoupe();
     this.rotation = (this.rotation + deltaDeg) % 360;
     this.updateStageTransform();
   }
 
   resetTransform() {
     this.zoomLevel = 1.0;
-    this.loupeLevel = 1.0;
     this.rotation = 0;
     this.panX = 0;
     this.panY = 0;
 
     if (this.zoomSlider) this.zoomSlider.value = 1.0;
     if (this.zoomReadout) this.zoomReadout.textContent = '1.0x';
-    if (this.loupeSlider) this.loupeSlider.value = 1.0;
-    if (this.loupeReadout) this.loupeReadout.textContent = '1.0x';
-    if (this.loupeLens) this.loupeLens.style.display = 'none';
+    this.closeLoupe();
 
     this.updateStageTransform();
   }
@@ -569,63 +624,98 @@ class LightboxViewer {
   initLoupe() {
     if (!this.viewport || !this.loupeLens) return;
 
-    const handlePointerMove = (clientX, clientY) => {
-      if (this.loupeLevel <= 1.0) {
-        this.loupeLens.style.display = 'none';
-        return;
-      }
-
-      const rect = this.mainImg.getBoundingClientRect();
-      if (
-        clientX < rect.left ||
-        clientX > rect.right ||
-        clientY < rect.top ||
-        clientY > rect.bottom
-      ) {
-        this.loupeLens.style.display = 'none';
-        return;
-      }
-
-      this.loupeLens.style.display = 'block';
-
-      const lensWidth = this.loupeLens.offsetWidth || 170;
-      const lensHeight = this.loupeLens.offsetHeight || 170;
-
-      // Position lens center over cursor
-      const lensX = clientX - (lensWidth / 2);
-      const lensY = clientY - (lensHeight / 2);
-      this.loupeLens.style.left = `${lensX}px`;
-      this.loupeLens.style.top = `${lensY}px`;
-
-      // Calculate relative position within the image
-      const relX = (clientX - rect.left) / rect.width;
-      const relY = (clientY - rect.top) / rect.height;
-
-      // Set magnified background image
-      const bgWidth = rect.width * this.loupeLevel;
-      const bgHeight = rect.height * this.loupeLevel;
-      const bgX = -(relX * bgWidth - (lensWidth / 2));
-      const bgY = -(relY * bgHeight - (lensHeight / 2));
-
-      this.loupeLens.style.backgroundImage = `url('${this.mainImg.src}')`;
-      this.loupeLens.style.backgroundSize = `${bgWidth}px ${bgHeight}px`;
-      this.loupeLens.style.backgroundPosition = `${bgX}px ${bgY}px`;
+    this.loupeListeners = {
+      mousemove: (event) => this.updateLoupeLens(event.clientX, event.clientY),
+      mouseleave: () => this.hideLoupeLens(),
+      touchmove: (event) => {
+        if (event.touches.length === 1) {
+          const touch = event.touches[0];
+          this.updateLoupeLens(touch.clientX, touch.clientY);
+        }
+      },
+      touchend: () => this.hideLoupeLens(),
+      touchcancel: () => this.hideLoupeLens(),
     };
+  }
 
-    this.viewport.addEventListener('mousemove', (e) => {
-      handlePointerMove(e.clientX, e.clientY);
-    });
+  openLoupe() {
+    if (this.loupeActive || !this.viewport || !this.loupeLens || !this.modal.classList.contains('active')) return;
+    if (!this.loupeListeners) this.initLoupe();
+    if (!this.loupeListeners) return;
+    this.loupeActive = true;
+    this.viewport.classList.add('loupe-active');
+    this.viewport.addEventListener('mousemove', this.loupeListeners.mousemove);
+    this.viewport.addEventListener('mouseleave', this.loupeListeners.mouseleave);
+    this.viewport.addEventListener('touchmove', this.loupeListeners.touchmove, { passive: true });
+    this.viewport.addEventListener('touchend', this.loupeListeners.touchend, { passive: true });
+    this.viewport.addEventListener('touchcancel', this.loupeListeners.touchcancel, { passive: true });
+  }
 
-    this.viewport.addEventListener('mouseleave', () => {
-      this.loupeLens.style.display = 'none';
-    });
+  closeLoupe() {
+    if (this.viewport && this.loupeListeners) {
+      this.viewport.removeEventListener('mousemove', this.loupeListeners.mousemove);
+      this.viewport.removeEventListener('mouseleave', this.loupeListeners.mouseleave);
+      this.viewport.removeEventListener('touchmove', this.loupeListeners.touchmove);
+      this.viewport.removeEventListener('touchend', this.loupeListeners.touchend);
+      this.viewport.removeEventListener('touchcancel', this.loupeListeners.touchcancel);
+      this.viewport.classList.remove('loupe-active');
+    }
 
-    this.viewport.addEventListener('touchmove', (e) => {
-      if (this.loupeLevel > 1.0 && e.touches.length === 1) {
-        const touch = e.touches[0];
-        handlePointerMove(touch.clientX, touch.clientY);
-      }
-    }, { passive: true });
+    this.loupeListeners = null;
+    this.loupeActive = false;
+    this.loupeLevel = 1.0;
+    if (this.loupeSlider) this.loupeSlider.value = 1.0;
+    if (this.loupeReadout) this.loupeReadout.textContent = '1.0x';
+    this.hideLoupeLens();
+  }
+
+  hideLoupeLens() {
+    if (!this.loupeLens) return;
+    this.loupeLens.classList.remove('is-visible');
+    this.loupeLens.style.left = '';
+    this.loupeLens.style.top = '';
+    this.loupeLens.style.backgroundImage = '';
+    this.loupeLens.style.backgroundSize = '';
+    this.loupeLens.style.backgroundPosition = '';
+  }
+
+  updateLoupeLens(clientX, clientY) {
+    if (!this.loupeActive || !this.modal.classList.contains('active')) {
+      this.closeLoupe();
+      return;
+    }
+
+    const rect = this.mainImg.getBoundingClientRect();
+    if (
+      rect.width <= 0 ||
+      rect.height <= 0 ||
+      clientX < rect.left ||
+      clientX > rect.right ||
+      clientY < rect.top ||
+      clientY > rect.bottom
+    ) {
+      this.hideLoupeLens();
+      return;
+    }
+
+    this.loupeLens.classList.add('is-visible');
+    const lensWidth = this.loupeLens.offsetWidth || 170;
+    const lensHeight = this.loupeLens.offsetHeight || 170;
+    const lensX = clientX - (lensWidth / 2);
+    const lensY = clientY - (lensHeight / 2);
+    this.loupeLens.style.left = `${lensX}px`;
+    this.loupeLens.style.top = `${lensY}px`;
+
+    const relX = (clientX - rect.left) / rect.width;
+    const relY = (clientY - rect.top) / rect.height;
+    const bgWidth = rect.width * this.loupeLevel;
+    const bgHeight = rect.height * this.loupeLevel;
+    const bgX = -(relX * bgWidth - (lensWidth / 2));
+    const bgY = -(relY * bgHeight - (lensHeight / 2));
+
+    this.loupeLens.style.backgroundImage = `url('${this.mainImg.src}')`;
+    this.loupeLens.style.backgroundSize = `${bgWidth}px ${bgHeight}px`;
+    this.loupeLens.style.backgroundPosition = `${bgX}px ${bgY}px`;
   }
 
   initKeyboard() {
@@ -671,10 +761,49 @@ class LightboxViewer {
     });
   }
 
+  initApplicationLifecycle() {
+    const closeForExternalInteraction = (event) => {
+      if (
+        this.modal.classList.contains('active') &&
+        !this.modal.contains(event.target)
+      ) {
+        this.close(false);
+      }
+    };
+    document.addEventListener('click', closeForExternalInteraction, true);
+    document.addEventListener('submit', closeForExternalInteraction, true);
+
+    const closeForApplicationChange = () => this.close(false);
+    window.addEventListener('popstate', closeForApplicationChange);
+    window.addEventListener('pagehide', closeForApplicationChange);
+    document.addEventListener('sg:photos-changed', closeForApplicationChange);
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden) this.closeLoupe();
+    });
+
+    if (typeof MutationObserver === 'undefined' || !document.body) return;
+    const externalOverlaySelector = '.modal-backdrop.show, .mobile-menu-drawer.open, .mobile-filter-drawer.open, .sidebar.open';
+    const overlayObserver = new MutationObserver((mutations) => {
+      if (!this.modal.classList.contains('active')) return;
+      const externalOverlayOpened = mutations.some(({ target }) => (
+        !this.modal.contains(target) &&
+        target.matches &&
+        target.matches(externalOverlaySelector)
+      ));
+      if (externalOverlayOpened) this.close(false);
+    });
+    overlayObserver.observe(document.body, {
+      attributes: true,
+      attributeFilter: ['class'],
+      subtree: true,
+    });
+  }
+
   toggleDrawer(forceState) {
     if (!this.infoDrawer) return;
     const shouldOpen = forceState !== undefined ? forceState : !this.infoDrawer.classList.contains('open');
     if (shouldOpen) {
+      this.closeLoupe();
       this.infoDrawer.classList.add('open');
     } else {
       this.infoDrawer.classList.remove('open');

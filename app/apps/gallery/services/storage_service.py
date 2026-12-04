@@ -70,7 +70,7 @@ def validate_user_media_access(user, path):
     # Fast O(1) partition check
     if len(parts) >= 2 and parts[0] == 'users':
         partition_user_id = parts[1]
-        if str(user.id) != partition_user_id and not user.is_staff:
+        if str(user.id) != partition_user_id:
             return False, None
 
     media_root = os.path.realpath(str(settings.MEDIA_ROOT))

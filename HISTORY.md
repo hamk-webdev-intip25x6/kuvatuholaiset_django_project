@@ -1134,3 +1134,40 @@ This log provides a human-readable, chronological record of all changes, directi
 - **URL-backed filter state:** Repeated query parameters keep active terms shareable and allow the server-rendered chips to remove one term without losing other filters, folder scope, or sorting.
 - **No duplicate matching logic:** The UI uses the existing owner-scoped query implementation for the all/one semantics, avoiding client-side filtering that would conflict with pagination or expose photos outside the current user's scope.
 - **Responsive accessible controls:** The Add button and filter chips remain visible and tappable in the mobile drawer, while all user-provided terms continue through Django's normal escaped template rendering.
+
+---
+
+## [2026-12-04] - Remove Gallery Admin Exposure & Enforce Staff Media Ownership
+
+### 1. User Directive & Intent Reflection
+- **What the user asked:** Remove Gallery data from Django admin, make sure related admin relationships do not expose it, and verify that normal views, media URLs, and downloads prevent cross-client access by object ID or URL.
+
+### 2. Actions Taken (What Was Done)
+1. **Django Admin ([app/apps/gallery/admin.py](./app/apps/gallery/admin.py)):** Removed admin registrations for `Photo`, `Folder`, and `Tag` and their related list/search/filter/raw-ID admin configuration. Models, database tables, public gallery features, and authorized application views remain unchanged.
+2. **Protected Media ([app/apps/gallery/services/storage_service.py](./app/apps/gallery/services/storage_service.py), [app/apps/gallery/views.py](./app/apps/gallery/views.py)):** Removed `is_staff` bypasses from the per-user path partition check and final database ownership check. Protected media now requires the requesting user to own the path and its Photo or UserProfile record.
+3. **Regression Tests ([app/apps/gallery/tests/test_auth_isolation.py](./app/apps/gallery/tests/test_auth_isolation.py)):** Added checks for staff cross-owner media denial, inaccessible Photo/Folder/Tag admin URLs, and cross-owner downloads. Existing detail-view ownership test remains in place.
+4. **Plan & Validation:** Recorded Phase 13 in `PLAN.md`; `python app/manage.py check` passed, 14 targeted isolation tests passed, and all 124 account/gallery tests passed.
+
+### 3. Rationale & Architecture Decisions (Why It Was Done)
+- **No admin data exposure:** Omitting registration removes Gallery model changelist, detail, and edit routes from Django admin without changing the model or application-level functionality.
+- **Staff are not tenant owners:** Staff status is not a grant to client media. Applying the same partition and database ownership checks to staff closes the cross-tenant access path while preserving authenticated access to each user's own media.
+- **Defense in depth:** File-path partition validation rejects cross-user media before filesystem access, and the owner-scoped database check ensures only a matching Photo or UserProfile record can authorize serving a file.
+
+---
+
+## [2026-12-04] - Clean Up Loupe & Image Viewer Lifecycle
+
+### 1. User Directive & Intent Reflection
+- **What the user asked:** Ensure the loupe/full-resolution viewer is dismissed when its image or application context changes, closes with the preview, does not overlap unrelated overlays, cleans up listeners and temporary state, restores focus/scroll, and remains safe across repeated open/close cycles.
+
+### 2. Actions Taken (What Was Done)
+1. **Explicit Loupe Lifecycle ([app/static/js/viewer.js](./app/static/js/viewer.js)):** Added `openLoupe()`/`closeLoupe()` state and listener management, attached mouse/touch tracking only while active, cleaned lens position/background styles and viewport class, and closed the loupe on image navigation, zoom/rotation, drawer opening, viewer close, and app visibility changes.
+2. **Viewer & Application Lifecycle ([app/static/js/viewer.js](./app/static/js/viewer.js)):** Dismissed the viewer on outside interactions, external overlays, photo-list changes, history navigation, and page hiding. Closing now revokes the full-resolution object URL, clears the image, restores the prior body overflow and scroll position, and returns focus to the opening photo unless an external interaction is taking over.
+3. **Overlay Layers & Markup ([app/static/css/gallery.css](./app/static/css/gallery.css), [app/templates/gallery/partials/lightbox.html](./app/templates/gallery/partials/lightbox.html), [app/templates/base.html](./app/templates/base.html)):** Added an explicit active-lens class, decorative hidden accessibility state, stable drawer/viewer/navigation/dialog/toast stacking tiers, and updated the viewer script cache version.
+4. **Regression Coverage ([app/apps/gallery/tests/test_mobile_filter_drawer.py](./app/apps/gallery/tests/test_mobile_filter_drawer.py)):** Asserted initial loupe-hidden markup, active lens styles, and overlay z-index tiers.
+5. **Plan & Validation:** Recorded Phase 14 in `PLAN.md`; 21 viewer/mobile tests passed, `python app/manage.py check` and `node --check app/static/js/viewer.js` passed, and a Node lifecycle harness verified navigation cleanup, repeat open/close, outside-click dismissal, focus restoration, and scroll restoration.
+
+### 3. Rationale & Architecture Decisions (Why It Was Done)
+- **Bounded listener lifetime:** Persistent image-viewer controls remain initialized once, while loupe-specific pointer/touch listeners are attached only for active magnification and removed idempotently. This prevents stale lens handlers and duplicate subscriptions.
+- **Application-state dismissal:** Capturing outside interactions plus observing app overlay class changes closes stale viewer state before unrelated content is exposed, while internal viewer actions remain usable.
+- **Focus and scroll preservation:** The viewer records the opening element, body overflow, and scroll coordinates, then restores them on a normal close; external overlay/navigation transitions retain the new interaction's focus instead.

@@ -750,8 +750,7 @@ def protected_media_serve(request, path):
         user=request.user
     ).exists()
 
-    if not has_photo and not has_profile_pic and not request.user.is_staff:
-        # Deny access to other users' media
+    if not has_photo and not has_profile_pic:
         raise Http404(_("Media file not found or permission denied."))
 
     return FileResponse(open(full_path, 'rb'))

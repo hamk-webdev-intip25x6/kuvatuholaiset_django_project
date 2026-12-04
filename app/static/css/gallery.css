@@ -1800,6 +1800,7 @@ body.scrollable-page {
   margin-left: 6px;
 }
 
+/* Overlay layers: gallery drawers (<= 410), viewer (1000), navigation (1100), dialogs (1200), toasts (2000). */
 /* Lightbox Modal */
 .lightbox-modal {
   position: fixed;
@@ -1897,6 +1898,10 @@ body.scrollable-page {
   cursor: grabbing;
 }
 
+.lightbox-viewport.loupe-active {
+  cursor: crosshair;
+}
+
 .lightbox-image-stage {
   position: relative;
   display: flex;
@@ -1930,6 +1935,10 @@ body.scrollable-page {
   background-repeat: no-repeat;
   background-color: var(--bg-media-frame);
   image-orientation: from-image;
+}
+
+.loupe-lens.is-visible {
+  display: block;
 }
 
 /* Lightbox Bottom Toolbar */
@@ -2224,7 +2233,7 @@ body.scrollable-page {
   position: fixed;
   inset: 0;
   background-color: var(--bg-overlay);
-  z-index: 500;
+  z-index: 1200;
   display: none;
   align-items: center;
   justify-content: center;
@@ -2699,7 +2708,7 @@ body.scrollable-page {
   inset: 0;
   background: rgba(0, 0, 0, 0.65);
   backdrop-filter: blur(2px);
-  z-index: 1004;
+  z-index: 1100;
   display: none;
   opacity: 0;
   transition: opacity var(--transition-fast);
@@ -2720,7 +2729,7 @@ body.scrollable-page {
   background-color: var(--bg-surface);
   border-left: 1px solid var(--border-color);
   box-shadow: var(--shadow-lg);
-  z-index: 1005;
+  z-index: 1101;
   display: flex;
   flex-direction: column;
   padding: 16px;
