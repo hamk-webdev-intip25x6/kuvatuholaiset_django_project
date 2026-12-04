@@ -7,11 +7,11 @@
       data-theme-url="{% url 'theme_preference' %}">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=5.0">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=5.0, viewport-fit=cover">
   <title>{% block title %}{% trans "Sane Gallery" %}{% endblock %}</title>
   <link rel="icon" type="image/svg+xml" href="{% static 'img/logo.svg' %}?v=20261201a">
   <link rel="stylesheet" href="{% static 'css/tokens.css' %}?v=20261201f">
-  <link rel="stylesheet" href="{% static 'css/gallery.css' %}?v=20261201k">
+  <link rel="stylesheet" href="{% static 'css/gallery.css' %}?v=20261204c">
   <script>
     // Inline theme initializer to prevent flash of unstyled theme
     (function() {
@@ -59,7 +59,7 @@
   {% block content %}{% endblock %}
 
   <script src="{% url 'javascript-catalog' %}"></script>
-  <script src="{% static 'js/gallery.js' %}?v=20261201j"></script>
+  <script src="{% static 'js/gallery.js' %}?v=20261204c"></script>
   <script src="{% static 'js/viewer.js' %}?v=20261201a"></script>
   {% block extra_js %}{% endblock %}
 </body>

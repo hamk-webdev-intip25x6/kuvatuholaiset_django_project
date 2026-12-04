@@ -247,3 +247,15 @@ msgid "Permanently delete %(count)s selected photo? This removes the original fi
 msgid_plural "Permanently delete %(count)s selected photos? This removes the original files, previews, and thumbnails from storage and cannot be undone."
 msgstr[0] "Radera %(count)s valt foto permanent? Detta tar bort originalfiler, förhandsvisningar och miniatyrer från lagringen och kan inte ångras."
 msgstr[1] "Radera %(count)s valda foton permanent? Detta tar bort originalfiler, förhandsvisningar och miniatyrer från lagringen och kan inte ångras."
+
+msgid "CLOSE FILTERS"
+msgstr "STÄNG FILTER"
+
+msgid "Close filters and controls"
+msgstr "Stäng filter och kontroller"
+
+msgid "FILTERS"
+msgstr "FILTER"
+
+msgid "Open filters and controls"
+msgstr "Öppna filter och kontroller"

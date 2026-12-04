@@ -1,5 +1,6 @@
 import io
 from datetime import timedelta
+from urllib.parse import parse_qs
 from django.test import TestCase, Client
 from django.contrib.auth import get_user_model
 from django.urls import reverse
@@ -70,6 +71,47 @@ class SortingAndFilteringTests(TestCase):
         resp = self.client.get(f"{reverse('gallery:index')}?folder={self.folder.id}&q=nature")
         self.assertEqual(resp.status_code, 200)
         self.assertEqual(len(resp.context['photos']), 2)
+
+    def test_multiple_search_filters_support_all_and_any_matching(self):
+        base_url = reverse('gallery:index')
+        params = f'folder={self.folder.id}&f=car&f=nature'
+
+        all_resp = self.client.get(f'{base_url}?{params}&match=all')
+        self.assertEqual(all_resp.status_code, 200)
+        self.assertEqual(
+            [photo.original_filename for photo in all_resp.context['photos']],
+            ['gamma.jpg'],
+        )
+
+        any_resp = self.client.get(f'{base_url}?{params}&match=any')
+        self.assertEqual(any_resp.status_code, 200)
+        self.assertEqual(
+            {photo.original_filename for photo in any_resp.context['photos']},
+            {'alpha.jpg', 'beta.jpg', 'gamma.jpg'},
+        )
+        self.assertEqual(len(any_resp.context['active_filter_chips']), 2)
+
+        remove_first = parse_qs(any_resp.context['active_filter_chips'][0]['remove_query'])
+        remove_second = parse_qs(any_resp.context['active_filter_chips'][1]['remove_query'])
+        self.assertEqual(remove_first['f'], ['nature'])
+        self.assertEqual(remove_first['match'], ['any'])
+        self.assertEqual(remove_second['f'], ['car'])
+        self.assertEqual(remove_second['match'], ['any'])
+
+        clear_params = parse_qs(any_resp.context['clear_search_query'])
+        self.assertNotIn('f', clear_params)
+        self.assertNotIn('match', clear_params)
+        self.assertEqual(clear_params['folder'], [str(self.folder.id)])
+
+    def test_search_filter_controls_are_rendered(self):
+        response = self.client.get(
+            f'{reverse("gallery:index")}?folder={self.folder.id}&f=car&f=nature'
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, 'id="gallery-search-add-btn"')
+        self.assertContains(response, 'id="gallery-filter-match"')
+        self.assertContains(response, 'id="gallery-filters-clear-btn"')
+        self.assertContains(response, 'class="filter-chip"')
 
     def test_filter_favourite(self):
         resp = self.client.get(f"{reverse('gallery:index')}?folder={self.folder.id}&favourite=1")

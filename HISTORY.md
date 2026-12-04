@@ -1054,3 +1054,83 @@ This log provides a human-readable, chronological record of all changes, directi
 
 ### 3. Rationale & Architecture Decisions (Why It Was Done)
 - **Built-In Django Stack & Zero Extra Dependencies:** `LocaleMiddleware` + `set_language` + `JavaScriptCatalog` keep authentication, CSRF, and open-redirect hardening (`url_has_allowed_host_and_scheme`) handled by Django core without third-party JS or translation frameworks, while `LOCALE_PATHS` and `app/compile_locales.py` allow future languages to be added cleanly on any OS.
+
+
+---
+
+## [2026-12-04] - Mobile Folder Filtering Interface (Bottom Toggle & Top-Entry Drawer)
+
+### 1. User Directive & Intent Reflection
+- **What the user asked:**
+  - On mobile-sized screens (`<= 768px`), remove the filtering controls (`ALL`/`FAVOURITES`, sort menu), search input, search-radius (`scope`) selector, selection controls/actions, and related folder-listing controls from above the folder-content list while keeping desktop and larger tablet layouts unchanged.
+  - Replace them with one persistent bottom-anchored button that stays visible during scroll, respects mobile safe-area insets, and clearly communicates open/closed state (`aria-expanded`, background color change, icon swap/rotation).
+  - Pressing the button opens a vertically scrollable top-entry drawer within the visible viewport (never extending off the left edge) containing every removed control, preserving control state across open/close, supporting close via button re-press, dedicated close button, backdrop tap, and `Escape`, and moving focus logically on open and close.
+  - Strictly use Python/Django, Vanilla JS, HTML, and CSS with no third-party UI or JS/CSS frameworks.
+
+### 2. Actions Taken (What Was Done)
+1. **Templates & Markup (`app/templates/base.html`, `app/templates/gallery/index.html`, `app/templates/gallery/partials/toolbar.html`, `app/templates/gallery/partials/mobile_filter_drawer.html`):**
+   - Added `viewport-fit=cover` to `<meta name="viewport">` in `base.html` so `env(safe-area-inset-*)` insets work on mobile browsers, and bumped static cache-busting query params (`?v=20261204a`) for `gallery.css` and `gallery.js`.
+   - Added stable IDs (`#toolbar-primary`, `#toolbar-controls`, `#toolbar-secondary`) and a mobile-only inline label/chevron inside `#sort-menu-btn` (hidden on desktop) with `aria-expanded` / `aria-controls`.
+   - Created `mobile_filter_drawer.html` partial (included at root level in `gallery/index.html`) containing `#mobile-filter-backdrop`, top-entry `#mobile-filter-drawer` (`#mobile-filter-close-btn`, `#mobile-filter-drawer-body`), and persistent bottom `#mobile-filter-toggle-btn` (`aria-expanded`, `aria-controls`, swappable open/close icons, rotating chevron, and `#mobile-filter-active-badge`).
+2. **Responsive Styles (`app/static/css/gallery.css`):**
+   - Kept `.mobile-filter-backdrop`, `.mobile-filter-drawer`, `.mobile-filter-toggle-btn`, and `.mobile-only-inline` hidden on desktop (`>= 769px`) with zero changes to desktop layout.
+   - Inside `@media (max-width: 768px)`:
+     - Hid `.toolbar-primary > .toolbar-controls` and `.main-content > .toolbar-secondary` above `.gallery-scroll-pane`, and added safe-area-aware bottom padding to `.gallery-scroll-pane` and `.toast-container`.
+     - Styled `.mobile-filter-toggle-btn` as a `position: fixed` bottom pill anchored with `env(safe-area-inset-bottom, 0px)` (`z-index: 410`, above the drawer `z-index: 400` and below modals `z-index: 500` / lightbox `1000`), with distinct closed vs open (`[aria-expanded="true"]` / `.is-open`) background/border/text colors, icon swap, and `180deg` chevron rotation.
+     - Styled `.mobile-filter-drawer` (`top: 0; left: 0; right: 0; width: 100%; max-width: 100vw; transform: translateY(-105%); visibility: hidden;`) sliding down to `translateY(0)` when `.open`, capped at `calc(100dvh - 76px - env(safe-area-inset-bottom, 0px))` with vertically scrollable `.mobile-filter-drawer-body` (`overflow-y: auto`), full-width mobile controls (`>= 44px` tap targets, `16px` inputs), and in-flow `.sort-dropdown` (`position: static; width: 100%`) so no menu ever overflows off the left edge.
+3. **Vanilla JS Drawer & State Management (`app/static/js/gallery.js`):**
+   - Implemented `initMobileFilterDrawer()` using `window.matchMedia('(max-width: 768px)')` to reparent `#toolbar-controls` and `#toolbar-secondary` into `#mobile-filter-drawer-body` on mobile and back to their desktop parents on `> 768px` resize.
+   - Wired open/close state transitions, active filter/selection badge updates (`sg:selection-changed`, `sg:photos-changed`, search input), mutual exclusion with mobile sidebar and burger menu, `Escape` key handling (preserving active photo selection mode when closing the filter drawer), backdrop click, dedicated close button, and logical focus movement (`#mobile-filter-close-btn` on open to avoid triggering the mobile keyboard prematurely; restoring focus to `#mobile-filter-toggle-btn` on close).
+   - Updated `initSortDropdown()` (`aria-expanded` sync) and `initPhotoSelection()` (focus transfer when `#photo-select-mode-btn` hides and `Escape` deferral while `#mobile-filter-drawer` is open).
+4. **Internationalization & Tests (`app/locale/{fi,sv}/LC_MESSAGES/*.po/.mo`, `app/apps/gallery/tests/test_mobile_filter_drawer.py`):**
+   - Added Finnish and Swedish translations for all new template and JS strings and compiled `.mo` catalogs with `app/compile_locales.py`.
+   - Added Django tests in `test_mobile_filter_drawer.py` verifying markup, ARIA attributes, CSS safe-area/mobile rules, desktop control preservation, and EN/FI/SV localization, alongside Vanilla JS DOM behavioral checks.
+
+### 3. Rationale & Architecture Decisions (Why It Was Done)
+- **Single-Source DOM Reparenting Over Duplicated Controls:** Moving the existing `#toolbar-controls` and `#toolbar-secondary` elements between desktop slots and `#mobile-filter-drawer-body` guarantees unique HTML IDs, preserves all event listeners and live unsaved state (search query, scope, sort dropdown, selection mode & selected items) across drawer open/close and viewport resizing, and prevents desktop regressions.
+- **Root-Level Fixed Positioning & Layering (`z-index: 390–410`):** Placing the drawer and bottom toggle button outside `.app-container` avoids stacking-context/overflow trapping while keeping the toggle button above the drawer (`410 > 400`) so it remains reachable to close it, yet below modals (`500`), lightbox (`1000`), and burger drawer (`1005`).
+- **Focus on Drawer Close Control on Open:** Moving focus to `#mobile-filter-close-btn` rather than `#gallery-search-input` places keyboard/screen-reader users at the top of the drawer without forcing mobile soft keyboards open when they only want to switch tabs, sort, or toggle selection mode.
+
+
+---
+
+## [2026-12-04] - Mobile Compact Selection-Mode Drawer & Unblocked Photo Scrolling
+
+### 1. User Directive & Intent Reflection
+- **What the user asked:**
+  - When `SELECT` is pressed inside the mobile filter drawer, users should not have to close the drawer to tap and select photos.
+  - Hide everything outside the selection controls area (drawer header, search/scope/sort, `ALL`/`FAVOURITES` tabs) so only selection count, `SELECT ALL`, `CLEAR ALL`, `MOVE SELECTED`, `DELETE SELECTED`, `CANCEL`, and photo count remain visible.
+  - Remove the backdrop blur/darkening below the drawer while selection mode is active so photos are clearly visible and tappable, and ensure top-most photos can be scrolled clear of the drawer and tapped.
+  - When `CANCEL` is pressed, return the drawer to its normal full state.
+
+### 2. Actions Taken (What Was Done)
+1. **CSS Compact Selection Drawer & Unblocked Backdrop ([app/static/css/gallery.css](file:///C:/Users/Santt/Desktop/joo/jooojooo/kuvatuholaiset_django_project/app/static/css/gallery.css)):**
+   - Added `.mobile-filter-backdrop.show.is-selecting { display: none; pointer-events: none; }` so the photo grid is unblurred, undimmed, and directly interactive while the drawer is open in selection mode.
+   - Added `.mobile-filter-drawer.is-selecting` rules hiding `.mobile-filter-drawer-header`, `.toolbar-controls`, and `.gallery-tabs-container` and tightening `.mobile-filter-drawer-body` padding so only `.toolbar-secondary-right` selection controls remain visible.
+   - Added `white-space: nowrap` to `.mobile-filter-toggle-btn` / `.mobile-filter-btn-label` to prevent `CLOSE FILTERS` from wrapping to two lines.
+2. **Dynamic Top Scroll Clearance & State Sync ([app/static/js/gallery.js](file:///C:/Users/Santt/Desktop/joo/jooojooo/kuvatuholaiset_django_project/app/static/js/gallery.js), [app/templates/base.html](file:///C:/Users/Santt/Desktop/joo/jooojooo/kuvatuholaiset_django_project/app/templates/base.html)):**
+   - Added `updateSelectModeState()` and `updateSelectScrollClearance()` inside `initMobileFilterDrawer()` (driven by `sg:selection-changed`, `sg:photos-changed`, `ResizeObserver`, and drawer open/close) to toggle `.is-selecting` on the drawer/backdrop and apply dynamic `paddingTop` on `#gallery-scroll-pane` matching `drawer.offsetHeight - scrollPane.getBoundingClientRect().top`, keeping top-most photos uncovered and tappable.
+   - Reset `scrollPane.style.paddingTop` and `.is-selecting` immediately when `CANCEL` exits selection mode, when the drawer closes, or when resizing to desktop; updated focus selection when reopening the drawer while selection mode is active; bumped cache-busting query params to `?v=20261204b`.
+3. **Tests ([app/apps/gallery/tests/test_mobile_filter_drawer.py](file:///C:/Users/Santt/Desktop/joo/jooojooo/kuvatuholaiset_django_project/app/apps/gallery/tests/test_mobile_filter_drawer.py)):**
+   - Extended CSS assertions and Pure-Node behavioral verification for compact selection mode, backdrop removal, dynamic top scroll clearance, and `CANCEL` restoration.
+
+### 3. Rationale & Architecture Decisions (Why It Was Done)
+- **Transform-Independent Height Measurement (`drawer.offsetHeight`):** Measuring `drawer.offsetHeight` instead of `getBoundingClientRect().bottom` prevents stale `0` overlap calculations during the `translateY` opening animation, while `ResizeObserver` adapts clearance automatically as `MOVE SELECTED` / `DELETE SELECTED` buttons appear or wrap.
+
+---
+
+## [2026-12-04] - Additive Multi-Term Search Filters
+
+### 1. User Directive & Intent Reflection
+- **What the user asked:** Add an explicit button that turns the current search text into a filter, allow multiple simultaneous text/tag keyword filters with “includes all” or “includes one” matching, and let users remove filters individually or clear them all.
+
+### 2. Actions Taken (What Was Done)
+1. **Search Interaction ([app/static/js/gallery.js](./app/static/js/gallery.js)):** Connected the Add control to append the entered term to the repeated `f` URL parameters, clear the standalone query, avoid case-insensitive duplicates, preserve folder search scope, and reset pagination. Connected the match selector to apply the selected mode and made scope changes work when only additive filters are active.
+2. **Responsive UI ([app/static/css/gallery.css](./app/static/css/gallery.css)):** Added styling for the Add button, all/one selector, removable filter chips, and clear-all link, including mobile drawer layouts and accessible touch-sized controls.
+3. **Localization & Regression Coverage ([app/locale/fi/LC_MESSAGES/django.po](./app/locale/fi/LC_MESSAGES/django.po), [app/locale/sv/LC_MESSAGES/django.po](./app/locale/sv/LC_MESSAGES/django.po), [app/apps/gallery/tests/test_sorting_filtering.py](./app/apps/gallery/tests/test_sorting_filtering.py), [app/apps/gallery/tests/test_mobile_filter_drawer.py](./app/apps/gallery/tests/test_mobile_filter_drawer.py)):** Added Finnish and Swedish labels and tests for AND/OR results, per-filter removal, clear-all state, rendered controls, and translated options.
+4. **Plan & Validation:** Recorded Phase 12 in `PLAN.md`; compiled locale catalogs; ran 23 focused gallery search, mobile-filter, and localization tests and all 121 tests via `python app/manage.py test accounts gallery.tests`, along with `python app/manage.py check` and `node --check app/static/js/gallery.js`. (The bare `python app/manage.py test` command discovers no tests because the test modules are nested under app packages.)
+
+### 3. Rationale & Architecture Decisions (Why It Was Done)
+- **URL-backed filter state:** Repeated query parameters keep active terms shareable and allow the server-rendered chips to remove one term without losing other filters, folder scope, or sorting.
+- **No duplicate matching logic:** The UI uses the existing owner-scoped query implementation for the all/one semantics, avoiding client-side filtering that would conflict with pagination or expose photos outside the current user's scope.
+- **Responsive accessible controls:** The Add button and filter chips remain visible and tappable in the mobile drawer, while all user-provided terms continue through Django's normal escaped template rendering.

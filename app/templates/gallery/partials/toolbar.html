@@ -1,6 +1,6 @@
 {% load i18n %}
 <!-- Primary Toolbar (Breadcrumb, Search, Sort) -->
-<div class="toolbar-primary">
+<div class="toolbar-primary" id="toolbar-primary">
   <!-- Breadcrumb -->
   <nav class="breadcrumb-trail" aria-label="{% trans 'Breadcrumb' %}">
     <a href="{% url 'gallery:index' %}" class="breadcrumb-root" draggable="false">{% trans "LIBRARY" %}</a>
@@ -27,7 +27,7 @@
   </nav>
 
   <!-- Right Controls -->
-  <div class="toolbar-controls">
+  <div class="toolbar-controls" id="toolbar-controls">
     <!-- Search Form -->
     <form method="get" action="{% url 'gallery:index' %}" class="search-form" id="gallery-search-form" role="search">
       {% if active_folder %}
@@ -41,50 +41,109 @@
       {% if tag_filter %}
         <input type="hidden" name="tag" value="{{ tag_filter }}">
       {% endif %}
+      {% for chip in active_filter_chips %}
+        <input type="hidden" name="f" value="{{ chip.term }}">
+      {% endfor %}
+      {% if not active_filter_chips and filter_match == 'any' %}
+        <input type="hidden" name="match" value="{{ filter_match }}">
+      {% endif %}
       <input type="hidden" name="sort" value="{{ sort_by }}">
       <input type="hidden" name="direction" value="{{ direction }}">
 
-      <div class="search-wrapper">
-        <button type="submit" class="search-submit-btn" id="gallery-search-submit-btn" title="{% trans 'Search' %}" aria-label="{% trans 'Search' %}">
-          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <circle cx="11" cy="11" r="8"></circle>
-            <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
-          </svg>
-        </button>
-        <input type="text"
-               id="gallery-search-input"
-               name="q"
-               class="search-input"
-               placeholder="{% trans 'SEARCH MEDIA & FOLDERS' %}"
-               value="{{ q }}"
-               aria-label="{% trans 'Search folders and media by name, description or tag' %}">
-        {% if q %}
-          <a href="{% url 'gallery:index' %}{% if clear_search_query %}?{{ clear_search_query }}{% endif %}"
-             class="search-clear-btn"
-             id="gallery-search-clear-btn"
-             title="{% trans 'Clear search' %}"
-             aria-label="{% trans 'Clear search' %}">&times;</a>
+      <div class="search-form-row">
+        <div class="search-input-group">
+          <div class="search-wrapper">
+            <button type="submit" class="search-submit-btn" id="gallery-search-submit-btn" title="{% trans 'Search' %}" aria-label="{% trans 'Search' %}">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <circle cx="11" cy="11" r="8"></circle>
+                <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+              </svg>
+            </button>
+            <input type="text"
+                   id="gallery-search-input"
+                   name="q"
+                   class="search-input"
+                   placeholder="{% trans 'SEARCH MEDIA & FOLDERS' %}"
+                   value="{{ q }}"
+                   aria-label="{% trans 'Search folders and media by name, description or tag' %}">
+            {% if q %}
+              <a href="{% url 'gallery:index' %}{% if clear_q_only_query %}?{{ clear_q_only_query }}{% endif %}"
+                 class="search-clear-btn"
+                 id="gallery-search-clear-btn"
+                 title="{% trans 'Clear search' %}"
+                 aria-label="{% trans 'Clear search' %}">&times;</a>
+            {% endif %}
+          </div>
+          <button type="button"
+                  class="search-add-btn"
+                  id="gallery-search-add-btn"
+                  title="{% trans 'Add text as a filter' %}"
+                  aria-label="{% trans 'Add filter' %}">
+            <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <line x1="12" y1="5" x2="12" y2="19"></line>
+              <line x1="5" y1="12" x2="19" y2="12"></line>
+            </svg>
+            <span>{% trans "ADD" %}</span>
+          </button>
+        </div>
+
+        {% if active_folder %}
+          <select id="gallery-search-scope"
+                  name="scope"
+                  class="search-scope-select"
+                  aria-label="{% trans 'Search scope' %}">
+            <option value="descendants" {% if search_scope == 'descendants' %}selected{% endif %}>{% trans "THIS FOLDER & SUBFOLDERS" %}</option>
+            <option value="folder" {% if search_scope == 'folder' %}selected{% endif %}>{% trans "THIS FOLDER ONLY" %}</option>
+          </select>
         {% endif %}
       </div>
 
-      {% if active_folder %}
-        <select id="gallery-search-scope"
-                name="scope"
-                class="search-scope-select"
-                aria-label="{% trans 'Search scope' %}">
-          <option value="descendants" {% if search_scope == 'descendants' %}selected{% endif %}>{% trans "THIS FOLDER & SUBFOLDERS" %}</option>
-          <option value="folder" {% if search_scope == 'folder' %}selected{% endif %}>{% trans "THIS FOLDER ONLY" %}</option>
-        </select>
+      {% if active_filter_chips %}
+        <div class="active-filters-bar" id="active-filters-bar">
+          <select id="gallery-filter-match"
+                  name="match"
+                  class="filter-match-select"
+                  aria-label="{% trans 'Filter match condition' %}">
+            <option value="all" {% if filter_match == 'all' %}selected{% endif %}>{% trans "INCLUDES ALL" %}</option>
+            <option value="any" {% if filter_match == 'any' %}selected{% endif %}>{% trans "INCLUDES ONE" %}</option>
+          </select>
+          <div class="active-filter-chips" role="list" aria-label="{% trans 'Active filters' %}">
+            {% for chip in active_filter_chips %}
+              <span class="filter-chip" role="listitem" data-filter-term="{{ chip.term }}">
+                <span class="filter-chip-text" title="{{ chip.term }}">{{ chip.term }}</span>
+                <a href="{% url 'gallery:index' %}{% if chip.remove_query %}?{{ chip.remove_query }}{% endif %}"
+                   class="filter-chip-remove"
+                   title="{% blocktrans with term=chip.term %}Remove filter {{ term }}{% endblocktrans %}"
+                   aria-label="{% blocktrans with term=chip.term %}Remove filter {{ term }}{% endblocktrans %}">&times;</a>
+              </span>
+            {% endfor %}
+          </div>
+          <a href="{% url 'gallery:index' %}{% if clear_search_query %}?{{ clear_search_query }}{% endif %}"
+             class="filter-clear-all-link"
+             id="gallery-filters-clear-btn">{% trans "CLEAR" %}</a>
+        </div>
       {% endif %}
     </form>
 
     <!-- Sort Menu Toggle & Dropdown -->
     <div class="sort-menu-container">
-      <button type="button" class="sort-toggle-btn" id="sort-menu-btn" title="{% trans 'Sort Options' %}" aria-label="{% trans 'Sort Options' %}">
-        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-          <line x1="4" y1="6" x2="20" y2="6"></line>
-          <line x1="4" y1="12" x2="14" y2="12"></line>
-          <line x1="4" y1="18" x2="8" y2="18"></line>
+      <button type="button"
+              class="sort-toggle-btn"
+              id="sort-menu-btn"
+              title="{% trans 'Sort Options' %}"
+              aria-label="{% trans 'Sort Options' %}"
+              aria-expanded="false"
+              aria-controls="sort-dropdown-menu">
+        <span class="sort-toggle-btn-main">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <line x1="4" y1="6" x2="20" y2="6"></line>
+            <line x1="4" y1="12" x2="14" y2="12"></line>
+            <line x1="4" y1="18" x2="8" y2="18"></line>
+          </svg>
+          <span class="mobile-only-inline">{% trans "SORT OPTIONS" %}</span>
+        </span>
+        <svg class="mobile-only-inline sort-toggle-chevron" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <polyline points="6 9 12 15 18 9"></polyline>
         </svg>
       </button>
 
@@ -108,10 +167,10 @@
 </div>
 
 <!-- Secondary Toolbar: Favourites & All Tabs + Items Counter -->
-<div class="toolbar-secondary">
+<div class="toolbar-secondary" id="toolbar-secondary">
   <!-- Tabs on top of the image thumbnail list -->
   <div class="gallery-tabs-container" role="tablist" aria-label="{% trans 'Media filter tabs' %}">
-    <a href="?{% if active_folder %}folder={{ active_folder.id }}&{% elif all_media_mode %}folder=all&{% endif %}{% if q %}q={{ q|urlencode }}&{% endif %}{% if active_folder and search_scope %}scope={{ search_scope }}&{% endif %}{% if tag_filter %}tag={{ tag_filter|urlencode }}&{% endif %}sort={{ sort_by }}&direction={{ direction }}"
+    <a href="?{{ tab_all_query }}"
        class="gallery-tab {% if not favourite_filter %}active{% endif %}"
        role="tab"
        id="tab-all-media"
@@ -127,7 +186,7 @@
       {% endif %}
     </a>
 
-    <a href="?{% if active_folder %}folder={{ active_folder.id }}&{% elif all_media_mode %}folder=all&{% endif %}{% if q %}q={{ q|urlencode }}&{% endif %}{% if active_folder and search_scope %}scope={{ search_scope }}&{% endif %}{% if tag_filter %}tag={{ tag_filter|urlencode }}&{% endif %}favourite=1&sort={{ sort_by }}&direction={{ direction }}"
+    <a href="?{{ tab_fav_query }}"
        class="gallery-tab {% if favourite_filter %}active{% endif %}"
        role="tab"
        id="tab-favourites"

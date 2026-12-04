@@ -25,6 +25,7 @@ document.addEventListener('DOMContentLoaded', () => {
   initPhotoSelection();
   initSortDropdown();
   initSearch();
+  initMobileFilterDrawer();
   initModals();
   initFolderActions();
   initUploadForm();
@@ -332,8 +333,12 @@ function initSidebar() {
       if (window.innerWidth <= 768) {
         // Mobile Drawer Toggle
         sidebar.classList.toggle('open');
+        const isSidebarOpen = sidebar.classList.contains('open');
+        if (isSidebarOpen && typeof window.sgCloseMobileFilterDrawer === 'function') {
+          window.sgCloseMobileFilterDrawer();
+        }
         if (sidebarBackdrop) {
-          sidebarBackdrop.classList.toggle('show', sidebar.classList.contains('open'));
+          sidebarBackdrop.classList.toggle('show', isSidebarOpen);
         }
       } else {
         // Desktop Sidebar Collapse/Expand
@@ -538,6 +543,9 @@ function initMobileMenu() {
   const addFolderModal = document.getElementById('add-folder-modal');
 
   const openMobileMenu = () => {
+    if (typeof window.sgCloseMobileFilterDrawer === 'function') {
+      window.sgCloseMobileFilterDrawer();
+    }
     if (mobileNavMenu) {
       mobileNavMenu.classList.add('open');
       mobileNavMenu.setAttribute('aria-hidden', 'false');
@@ -738,6 +746,9 @@ function initPhotoSelection() {
       deleteSelectedBtn.hidden = !isSelecting || selectedCount === 0;
       deleteSelectedBtn.disabled = !isSelecting || selectedCount === 0;
     }
+    document.dispatchEvent(new CustomEvent('sg:selection-changed', {
+      detail: { isSelecting, selectedCount, totalCount },
+    }));
   };
 
   const setCardSelected = (card, isSelected) => {
@@ -770,6 +781,7 @@ function initPhotoSelection() {
   };
 
   const enterSelectionMode = () => {
+    const wasSelectBtnFocused = document.activeElement === selectBtn;
     mainGrid.classList.add('is-selecting');
     mainGrid.querySelectorAll('.photo-card-select-btn').forEach(btn => {
       btn.hidden = false;
@@ -781,6 +793,10 @@ function initPhotoSelection() {
     cancelBtn.hidden = false;
     if (countEl) countEl.hidden = false;
     updateCount();
+    if (wasSelectBtnFocused) {
+      const nextTarget = (selectAllBtn && !selectAllBtn.hidden) ? selectAllBtn : cancelBtn;
+      if (nextTarget) nextTarget.focus();
+    }
   };
 
   const exitSelectionMode = (restoreFocus = false) => {
@@ -846,7 +862,8 @@ function initPhotoSelection() {
     }
     const lightbox = document.getElementById('lightbox-modal');
     const openModal = document.querySelector('.modal-backdrop.show');
-    if ((lightbox && lightbox.classList.contains('active')) || openModal) {
+    const filterDrawer = document.getElementById('mobile-filter-drawer');
+    if ((lightbox && lightbox.classList.contains('active')) || openModal || (filterDrawer && filterDrawer.classList.contains('open'))) {
       return;
     }
     exitSelectionMode(true);
@@ -1316,14 +1333,19 @@ function initSortDropdown() {
 
   if (!sortToggleBtn || !sortDropdown) return;
 
+  const setExpanded = (expanded) => {
+    sortDropdown.classList.toggle('show', expanded);
+    sortToggleBtn.setAttribute('aria-expanded', expanded ? 'true' : 'false');
+  };
+
   sortToggleBtn.addEventListener('click', (e) => {
     e.stopPropagation();
-    sortDropdown.classList.toggle('show');
+    setExpanded(!sortDropdown.classList.contains('show'));
   });
 
   document.addEventListener('click', (e) => {
-    if (!sortDropdown.contains(e.target) && e.target !== sortToggleBtn) {
-      sortDropdown.classList.remove('show');
+    if (!sortDropdown.contains(e.target) && !sortToggleBtn.contains(e.target)) {
+      setExpanded(false);
     }
   });
 
@@ -1361,20 +1383,54 @@ function initSearch() {
   const searchForm = document.getElementById('gallery-search-form');
   const searchInput = document.getElementById('gallery-search-input');
   const scopeSelect = document.getElementById('gallery-search-scope');
+  const addFilterBtn = document.getElementById('gallery-search-add-btn');
+  const filterMatchSelect = document.getElementById('gallery-filter-match');
   if (!searchInput) return;
 
   function navigateWithSearch() {
     const query = searchInput.value.trim();
     const url = new URL(window.location);
+    const hasFilterTerms = url.searchParams.has('f');
     if (query) {
       url.searchParams.set('q', query);
-      if (scopeSelect) {
-        url.searchParams.set('scope', scopeSelect.value);
-      }
     } else {
       url.searchParams.delete('q');
+    }
+    if (scopeSelect && (query || hasFilterTerms)) {
+      url.searchParams.set('scope', scopeSelect.value);
+    } else if (!hasFilterTerms) {
       url.searchParams.delete('scope');
     }
+    url.searchParams.delete('page');
+    window.location = url.toString();
+  }
+
+  function navigateWithAddedFilter() {
+    const term = searchInput.value.trim();
+    if (!term) {
+      searchInput.focus();
+      return;
+    }
+
+    const url = new URL(window.location);
+    const existingTerms = url.searchParams.getAll('f');
+    const isDuplicate = existingTerms.some(
+      existing => existing.trim().toLowerCase() === term.toLowerCase()
+    );
+    if (!isDuplicate) {
+      url.searchParams.append('f', term);
+    }
+    url.searchParams.delete('q');
+    if (scopeSelect) {
+      url.searchParams.set('scope', scopeSelect.value);
+    }
+    url.searchParams.delete('page');
+    window.location = url.toString();
+  }
+
+  function navigateWithFilterMatch() {
+    const url = new URL(window.location);
+    url.searchParams.set('match', filterMatchSelect.value);
     url.searchParams.delete('page');
     window.location = url.toString();
   }
@@ -1395,11 +1451,283 @@ function initSearch() {
 
   if (scopeSelect) {
     scopeSelect.addEventListener('change', () => {
-      if (searchInput.value.trim()) {
+      const url = new URL(window.location);
+      if (searchInput.value.trim() || url.searchParams.has('f')) {
         navigateWithSearch();
       }
     });
   }
+
+  if (addFilterBtn) {
+    addFilterBtn.addEventListener('click', navigateWithAddedFilter);
+  }
+
+  if (filterMatchSelect) {
+    filterMatchSelect.addEventListener('change', navigateWithFilterMatch);
+  }
+}
+
+/* ==========================================================================
+   Mobile Top-Entry Filter & Controls Drawer + Persistent Bottom Button
+   ========================================================================== */
+function initMobileFilterDrawer() {
+  const toggleBtn = document.getElementById('mobile-filter-toggle-btn');
+  const drawer = document.getElementById('mobile-filter-drawer');
+  const drawerBody = document.getElementById('mobile-filter-drawer-body');
+  const backdrop = document.getElementById('mobile-filter-backdrop');
+  const closeBtn = document.getElementById('mobile-filter-close-btn');
+  const btnLabel = document.getElementById('mobile-filter-btn-label');
+  const activeBadge = document.getElementById('mobile-filter-active-badge');
+  const toolbarPrimary = document.getElementById('toolbar-primary');
+  const toolbarControls = document.getElementById('toolbar-controls');
+  const toolbarSecondary = document.getElementById('toolbar-secondary');
+  const scrollPane = document.getElementById('gallery-scroll-pane');
+  const mainContent = toolbarPrimary ? toolbarPrimary.closest('.main-content') : null;
+
+  if (!toggleBtn || !drawer || !drawerBody || !toolbarPrimary || !toolbarControls || !toolbarSecondary || !mainContent) {
+    return;
+  }
+
+  const mobileMq = typeof window.matchMedia === 'function' ? window.matchMedia('(max-width: 768px)') : null;
+  const isMobileViewport = () => (mobileMq ? mobileMq.matches : window.innerWidth <= 768);
+
+  let isOpen = false;
+  let lastFocusedBeforeOpen = null;
+
+  function isSelectionActive() {
+    const mainGrid = document.getElementById('main-photo-grid');
+    return Boolean(mainGrid && mainGrid.classList.contains('is-selecting'));
+  }
+
+  function updateSelectScrollClearance() {
+    if (!scrollPane) return;
+    if (!isMobileViewport() || !drawer.classList.contains('open') || !isSelectionActive()) {
+      scrollPane.style.paddingTop = '';
+      return;
+    }
+    const drawerHeight = drawer.offsetHeight || 0;
+    const scrollTopEdge = typeof scrollPane.getBoundingClientRect === 'function'
+      ? (scrollPane.getBoundingClientRect().top || 0)
+      : 0;
+    const overlap = Math.max(0, Math.ceil(drawerHeight - scrollTopEdge));
+    scrollPane.style.paddingTop = `${12 + overlap}px`;
+  }
+
+  function updateSelectModeState() {
+    const selecting = isSelectionActive();
+    drawer.classList.toggle('is-selecting', selecting);
+    if (backdrop) {
+      backdrop.classList.toggle('is-selecting', selecting);
+    }
+    updateSelectScrollClearance();
+    if (typeof requestAnimationFrame === 'function') {
+      requestAnimationFrame(updateSelectScrollClearance);
+    }
+  }
+
+  function updateActiveIndicator() {
+    if (!activeBadge) return;
+    const mainGrid = document.getElementById('main-photo-grid');
+    const isSelecting = Boolean(mainGrid && mainGrid.classList.contains('is-selecting'));
+    const selectedCount = isSelecting ? mainGrid.querySelectorAll('.photo-card.is-selected').length : 0;
+    const searchInput = document.getElementById('gallery-search-input');
+    const hasSearch = Boolean(searchInput && searchInput.value.trim());
+    const favTab = document.getElementById('tab-favourites');
+    const isFavActive = Boolean(favTab && favTab.classList.contains('active'));
+
+    if (isSelecting) {
+      activeBadge.textContent = String(selectedCount);
+      activeBadge.hidden = false;
+    } else if (hasSearch || isFavActive) {
+      const activeCount = (hasSearch ? 1 : 0) + (isFavActive ? 1 : 0);
+      activeBadge.textContent = String(activeCount);
+      activeBadge.hidden = false;
+    } else {
+      activeBadge.textContent = '';
+      activeBadge.hidden = true;
+    }
+  }
+
+  function setDrawerState(open, restoreFocus = true) {
+    if (open && !isMobileViewport()) {
+      return;
+    }
+    const wasOpen = isOpen || drawer.classList.contains('open');
+    if (open) {
+      // Close competing mobile drawers before opening
+      const sidebar = document.getElementById('app-sidebar');
+      const sidebarBackdrop = document.getElementById('sidebar-backdrop');
+      if (sidebar && sidebar.classList.contains('open')) {
+        sidebar.classList.remove('open');
+        if (sidebarBackdrop) sidebarBackdrop.classList.remove('show');
+      }
+      const mobileNavMenu = document.getElementById('mobile-nav-menu');
+      const mobileBackdrop = document.getElementById('mobile-menu-backdrop');
+      const burgerBtn = document.getElementById('burger-menu-btn');
+      if (mobileNavMenu && mobileNavMenu.classList.contains('open')) {
+        mobileNavMenu.classList.remove('open');
+        mobileNavMenu.setAttribute('aria-hidden', 'true');
+        if (mobileBackdrop) mobileBackdrop.classList.remove('show');
+        if (burgerBtn) burgerBtn.setAttribute('aria-expanded', 'false');
+      }
+
+      lastFocusedBeforeOpen = document.activeElement;
+      isOpen = true;
+      drawer.classList.add('open');
+      drawer.setAttribute('aria-hidden', 'false');
+      if (backdrop) {
+        backdrop.classList.add('show');
+        backdrop.setAttribute('aria-hidden', 'false');
+      }
+      toggleBtn.classList.add('is-open');
+      toggleBtn.setAttribute('aria-expanded', 'true');
+      toggleBtn.setAttribute('aria-label', sgGettext('Close filters and controls'));
+      if (btnLabel) {
+        btnLabel.textContent = sgGettext('CLOSE FILTERS');
+      }
+      updateSelectModeState();
+
+      const focusTarget = isSelectionActive()
+        ? (document.getElementById('photo-select-all-btn') || document.getElementById('photo-select-cancel-btn'))
+        : closeBtn;
+      if (focusTarget && !focusTarget.hidden && typeof focusTarget.focus === 'function') {
+        setTimeout(() => {
+          if (isOpen) {
+            focusTarget.focus({ preventScroll: true });
+          }
+        }, 20);
+      }
+    } else {
+      if (!wasOpen) {
+        return;
+      }
+      isOpen = false;
+      drawer.classList.remove('open');
+      drawer.setAttribute('aria-hidden', 'true');
+      if (backdrop) {
+        backdrop.classList.remove('show');
+        backdrop.setAttribute('aria-hidden', 'true');
+      }
+      toggleBtn.classList.remove('is-open');
+      toggleBtn.setAttribute('aria-expanded', 'false');
+      toggleBtn.setAttribute('aria-label', sgGettext('Open filters and controls'));
+      if (btnLabel) {
+        btnLabel.textContent = sgGettext('FILTERS');
+      }
+      updateSelectScrollClearance();
+
+      if (restoreFocus && isMobileViewport()) {
+        if (
+          drawer.contains(document.activeElement) ||
+          document.activeElement === toggleBtn ||
+          document.activeElement === document.body
+        ) {
+          if (typeof toggleBtn.focus === 'function') {
+            toggleBtn.focus({ preventScroll: true });
+          }
+        } else if (
+          lastFocusedBeforeOpen &&
+          document.contains(lastFocusedBeforeOpen) &&
+          !drawer.contains(lastFocusedBeforeOpen) &&
+          lastFocusedBeforeOpen.offsetParent !== null &&
+          typeof lastFocusedBeforeOpen.focus === 'function'
+        ) {
+          lastFocusedBeforeOpen.focus({ preventScroll: true });
+        } else if (typeof toggleBtn.focus === 'function') {
+          toggleBtn.focus({ preventScroll: true });
+        }
+      }
+      lastFocusedBeforeOpen = null;
+    }
+  }
+
+  function syncControlsPlacement() {
+    if (isMobileViewport()) {
+      if (toolbarControls.parentElement !== drawerBody) {
+        drawerBody.appendChild(toolbarControls);
+      }
+      if (toolbarSecondary.parentElement !== drawerBody) {
+        drawerBody.appendChild(toolbarSecondary);
+      }
+    } else {
+      setDrawerState(false, false);
+      if (toolbarControls.parentElement !== toolbarPrimary) {
+        toolbarPrimary.appendChild(toolbarControls);
+      }
+      if (toolbarSecondary.parentElement !== mainContent) {
+        if (scrollPane && scrollPane.parentElement === mainContent) {
+          mainContent.insertBefore(toolbarSecondary, scrollPane);
+        } else {
+          mainContent.appendChild(toolbarSecondary);
+        }
+      }
+    }
+    updateSelectModeState();
+  }
+
+  window.sgCloseMobileFilterDrawer = () => setDrawerState(false, false);
+
+  syncControlsPlacement();
+  updateActiveIndicator();
+  updateSelectModeState();
+
+  toggleBtn.addEventListener('click', () => {
+    setDrawerState(!drawer.classList.contains('open'), true);
+  });
+
+  if (closeBtn) {
+    closeBtn.addEventListener('click', () => setDrawerState(false, true));
+  }
+
+  if (backdrop) {
+    backdrop.addEventListener('click', () => setDrawerState(false, true));
+  }
+
+  document.addEventListener('keydown', (e) => {
+    if (e.key !== 'Escape' || !drawer.classList.contains('open')) {
+      return;
+    }
+    const lightbox = document.getElementById('lightbox-modal');
+    const openModal = document.querySelector('.modal-backdrop.show');
+    const mobileNavMenu = document.getElementById('mobile-nav-menu');
+    const openFolderMenu = document.querySelector('.folder-actions-dropdown:not([hidden])');
+    if (
+      (lightbox && lightbox.classList.contains('active')) ||
+      openModal ||
+      (mobileNavMenu && mobileNavMenu.classList.contains('open')) ||
+      openFolderMenu
+    ) {
+      return;
+    }
+    e.preventDefault();
+    setDrawerState(false, true);
+  });
+
+  document.addEventListener('sg:selection-changed', () => {
+    updateActiveIndicator();
+    updateSelectModeState();
+  });
+  document.addEventListener('sg:photos-changed', () => {
+    updateActiveIndicator();
+    updateSelectModeState();
+  });
+
+  if (typeof ResizeObserver === 'function') {
+    const drawerResizeObserver = new ResizeObserver(() => {
+      updateSelectScrollClearance();
+    });
+    drawerResizeObserver.observe(drawer);
+  }
+
+  const searchInput = document.getElementById('gallery-search-input');
+  if (searchInput) {
+    searchInput.addEventListener('input', updateActiveIndicator);
+  }
+
+  if (mobileMq && typeof mobileMq.addEventListener === 'function') {
+    mobileMq.addEventListener('change', syncControlsPlacement);
+  }
+  window.addEventListener('resize', syncControlsPlacement, { passive: true });
 }
 
 /* ==========================================================================

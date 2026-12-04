@@ -1,0 +1,56 @@
+{% load i18n %}
+<!-- Mobile Folder Filtering & Controls Drawer (Top-entry) + Persistent Bottom Toggle -->
+<div class="mobile-filter-backdrop" id="mobile-filter-backdrop" aria-hidden="true"></div>
+
+<aside class="mobile-filter-drawer"
+       id="mobile-filter-drawer"
+       role="region"
+       aria-labelledby="mobile-filter-drawer-title"
+       aria-hidden="true">
+  <div class="mobile-filter-drawer-header">
+    <h2 class="mobile-filter-drawer-title" id="mobile-filter-drawer-title">{% trans "FILTERS & CONTROLS" %}</h2>
+    <button type="button"
+            class="icon-btn mobile-filter-close-btn"
+            id="mobile-filter-close-btn"
+            title="{% trans 'Close filters' %}"
+            aria-label="{% trans 'Close filters' %}">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <line x1="18" y1="6" x2="6" y2="18"></line>
+        <line x1="6" y1="6" x2="18" y2="18"></line>
+      </svg>
+    </button>
+  </div>
+  <div class="mobile-filter-drawer-body" id="mobile-filter-drawer-body"></div>
+</aside>
+
+<button type="button"
+        class="mobile-filter-toggle-btn"
+        id="mobile-filter-toggle-btn"
+        aria-expanded="false"
+        aria-controls="mobile-filter-drawer"
+        aria-label="{% trans 'Open filters and controls' %}">
+  <span class="mobile-filter-btn-icon-open" aria-hidden="true">
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+      <line x1="4" y1="21" x2="4" y2="14"></line>
+      <line x1="4" y1="10" x2="4" y2="3"></line>
+      <line x1="12" y1="21" x2="12" y2="12"></line>
+      <line x1="12" y1="8" x2="12" y2="3"></line>
+      <line x1="20" y1="21" x2="20" y2="16"></line>
+      <line x1="20" y1="12" x2="20" y2="3"></line>
+      <line x1="1" y1="14" x2="7" y2="14"></line>
+      <line x1="9" y1="8" x2="15" y2="8"></line>
+      <line x1="17" y1="16" x2="23" y2="16"></line>
+    </svg>
+  </span>
+  <span class="mobile-filter-btn-icon-close" aria-hidden="true">
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+      <line x1="18" y1="6" x2="6" y2="18"></line>
+      <line x1="6" y1="6" x2="18" y2="18"></line>
+    </svg>
+  </span>
+  <span class="mobile-filter-btn-label" id="mobile-filter-btn-label">{% trans "FILTERS" %}</span>
+  <span class="mobile-filter-active-badge" id="mobile-filter-active-badge" hidden></span>
+  <svg class="mobile-filter-btn-chevron" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+    <polyline points="6 9 12 15 18 9"></polyline>
+  </svg>
+</button>

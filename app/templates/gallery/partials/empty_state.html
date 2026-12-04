@@ -8,7 +8,7 @@
   
   {% if is_search_active %}
     <h2 class="empty-title">{% trans "NO MATCHING RESULTS" %}</h2>
-    <p class="empty-desc">{% blocktrans with query=q %}No folders or media matched "{{ query }}" in this scope.{% endblocktrans %}</p>
+    <p class="empty-desc">{% blocktrans with query=search_summary|default:q %}No folders or media matched "{{ query }}" in this scope.{% endblocktrans %}</p>
     <a href="{% url 'gallery:index' %}{% if clear_search_query %}?{{ clear_search_query }}{% endif %}" class="btn-outline-accent" style="margin-top: 16px; text-decoration: none;">
       {% trans "CLEAR SEARCH" %}
     </a>

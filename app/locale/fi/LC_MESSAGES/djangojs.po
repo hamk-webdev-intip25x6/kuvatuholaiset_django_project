@@ -247,3 +247,15 @@ msgid "Permanently delete %(count)s selected photo? This removes the original fi
 msgid_plural "Permanently delete %(count)s selected photos? This removes the original files, previews, and thumbnails from storage and cannot be undone."
 msgstr[0] "Poistetaanko %(count)s valittu kuva pysyvästi? Tämä poistaa alkuperäiset tiedostot, esikatselukuvat ja pikkukuvat tallennustilasta eikä sitä voi kumota."
 msgstr[1] "Poistetaanko %(count)s valittua kuvaa pysyvästi? Tämä poistaa alkuperäiset tiedostot, esikatselukuvat ja pikkukuvat tallennustilasta eikä sitä voi kumota."
+
+msgid "CLOSE FILTERS"
+msgstr "SULJE SUODATTIMET"
+
+msgid "Close filters and controls"
+msgstr "Sulje suodattimet ja säätimet"
+
+msgid "FILTERS"
+msgstr "SUODATTIMET"
+
+msgid "Open filters and controls"
+msgstr "Avaa suodattimet ja säätimet"

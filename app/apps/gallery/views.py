@@ -21,9 +21,12 @@ from .forms import PhotoUploadForm, FolderForm, PhotoUpdateForm
 from .services.folder_tree import attach_recursive_photo_counts, build_folder_tree
 from .services.image_processor import process_image_file
 from .services.search_service import (
+    FILTER_MATCH_ALL,
     apply_photo_sorting,
     build_query_string,
     build_scoped_search_querysets,
+    normalize_filter_match,
+    normalize_filter_terms,
     normalize_search_scope,
     paginate_queryset,
     resolve_folder_context,
@@ -100,7 +103,9 @@ def index_view(request):
         attach_recursive_photo_counts(user, folders)
 
     q = request.GET.get('q', '').strip()
-    is_search_active = bool(q)
+    filter_terms = normalize_filter_terms(request.GET.getlist('f'))
+    filter_match = normalize_filter_match(request.GET.get('match', ''))
+    is_search_active = bool(q or filter_terms)
     search_scope = normalize_search_scope(
         request.GET.get('scope', ''),
         active_folder=active_folder,
@@ -116,6 +121,8 @@ def index_view(request):
         query=q,
         search_scope=search_scope,
         tag_filter=tag_filter,
+        filter_terms=filter_terms,
+        filter_match=filter_match,
     )
 
     # Tab counts (total and favourites within the active folder / search scope)
@@ -172,6 +179,8 @@ def index_view(request):
         sort_by=sort_by,
         direction=direction,
         expand_raw=raw_expand,
+        filter_terms=filter_terms,
+        filter_match=filter_match,
     )
     clear_search_query = build_query_string(
         folder_id=folder_param,
@@ -182,7 +191,65 @@ def index_view(request):
         sort_by=sort_by,
         direction=direction,
         expand_raw=raw_expand,
+        filter_terms=[],
+        filter_match=FILTER_MATCH_ALL,
     )
+    clear_q_only_query = build_query_string(
+        folder_id=folder_param,
+        q='',
+        search_scope=search_scope if active_folder else '',
+        favourite_filter=favourite_filter,
+        tag_filter=tag_filter,
+        sort_by=sort_by,
+        direction=direction,
+        expand_raw=raw_expand,
+        filter_terms=filter_terms,
+        filter_match=filter_match,
+    )
+    tab_all_query = build_query_string(
+        folder_id=folder_param,
+        q=q,
+        search_scope=search_scope if active_folder else '',
+        favourite_filter='',
+        tag_filter=tag_filter,
+        sort_by=sort_by,
+        direction=direction,
+        expand_raw=raw_expand,
+        filter_terms=filter_terms,
+        filter_match=filter_match,
+    )
+    tab_fav_query = build_query_string(
+        folder_id=folder_param,
+        q=q,
+        search_scope=search_scope if active_folder else '',
+        favourite_filter='1',
+        tag_filter=tag_filter,
+        sort_by=sort_by,
+        direction=direction,
+        expand_raw=raw_expand,
+        filter_terms=filter_terms,
+        filter_match=filter_match,
+    )
+    active_filter_chips = []
+    for idx, term in enumerate(filter_terms):
+        remaining = [t for j, t in enumerate(filter_terms) if j != idx]
+        remove_query = build_query_string(
+            folder_id=folder_param,
+            q=q,
+            search_scope=search_scope if active_folder else '',
+            favourite_filter=favourite_filter,
+            tag_filter=tag_filter,
+            sort_by=sort_by,
+            direction=direction,
+            expand_raw=raw_expand,
+            filter_terms=remaining,
+            filter_match=filter_match if remaining else FILTER_MATCH_ALL,
+        )
+        active_filter_chips.append({'term': term, 'remove_query': remove_query})
+    summary_parts = list(filter_terms)
+    if q:
+        summary_parts.append(q)
+    search_summary = ', '.join(summary_parts)
 
     context = {
         'folders': folders,
@@ -205,8 +272,15 @@ def index_view(request):
         'photos_count': paginator.count,
         'total_photos_count': total_photos_count,
         'q': q,
+        'filter_terms': filter_terms,
+        'filter_match': filter_match,
+        'active_filter_chips': active_filter_chips,
+        'search_summary': search_summary,
         'pagination_query': pagination_query,
         'clear_search_query': clear_search_query,
+        'clear_q_only_query': clear_q_only_query,
+        'tab_all_query': tab_all_query,
+        'tab_fav_query': tab_fav_query,
         'tab_all_count': tab_all_count,
         'tab_fav_count': tab_fav_count,
         'favourite_filter': favourite_filter,

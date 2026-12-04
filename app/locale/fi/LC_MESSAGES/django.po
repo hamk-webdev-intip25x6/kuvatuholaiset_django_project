@@ -923,3 +923,42 @@ msgid "Successfully uploaded %(count)d image."
 msgid_plural "Successfully uploaded %(count)d images."
 msgstr[0] "Lähetettiin %(count)d kuva onnistuneesti."
 msgstr[1] "Lähetettiin %(count)d kuvaa onnistuneesti."
+
+msgid "Close filters"
+msgstr "Sulje suodattimet"
+
+msgid "FILTERS"
+msgstr "SUODATTIMET"
+
+msgid "FILTERS & CONTROLS"
+msgstr "SUODATTIMET JA SÄÄTIMET"
+
+msgid "Open filters and controls"
+msgstr "Avaa suodattimet ja säätimet"
+
+msgid "SORT OPTIONS"
+msgstr "LAJITTELU"
+
+msgid "Add filter"
+msgstr "Lisää suodatin"
+
+msgid "Add text as a filter"
+msgstr "Lisää teksti suodattimeksi"
+
+msgid "Active filters"
+msgstr "Aktiiviset suodattimet"
+
+msgid "CLEAR"
+msgstr "TYHJENNÄ"
+
+msgid "Filter match condition"
+msgstr "Suodattimien yhdistämistapa"
+
+msgid "INCLUDES ALL"
+msgstr "SISÄLTÄÄ KAIKKI"
+
+msgid "INCLUDES ONE"
+msgstr "SISÄLTÄÄ VÄHINTÄÄN YHDEN"
+
+msgid "Remove filter %(term)s"
+msgstr "Poista suodatin %(term)s"

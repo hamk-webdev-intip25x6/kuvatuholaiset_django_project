@@ -923,3 +923,42 @@ msgid "Successfully uploaded %(count)d image."
 msgid_plural "Successfully uploaded %(count)d images."
 msgstr[0] "%(count)d bild har laddats upp."
 msgstr[1] "%(count)d bilder har laddats upp."
+
+msgid "Close filters"
+msgstr "Stäng filter"
+
+msgid "FILTERS"
+msgstr "FILTER"
+
+msgid "FILTERS & CONTROLS"
+msgstr "FILTER OCH KONTROLLER"
+
+msgid "Open filters and controls"
+msgstr "Öppna filter och kontroller"
+
+msgid "SORT OPTIONS"
+msgstr "SORTERING"
+
+msgid "Add filter"
+msgstr "Lägg till filter"
+
+msgid "Add text as a filter"
+msgstr "Lägg till söktext som filter"
+
+msgid "Active filters"
+msgstr "Aktiva filter"
+
+msgid "CLEAR"
+msgstr "RENSA"
+
+msgid "Filter match condition"
+msgstr "Matchning av filter"
+
+msgid "INCLUDES ALL"
+msgstr "INNEHÅLLER ALLA"
+
+msgid "INCLUDES ONE"
+msgstr "INNEHÅLLER MINST EN"
+
+msgid "Remove filter %(term)s"
+msgstr "Ta bort filter %(term)s"

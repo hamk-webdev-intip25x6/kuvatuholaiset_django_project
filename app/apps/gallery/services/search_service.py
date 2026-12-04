@@ -12,6 +12,9 @@ DEFAULT_PAGE_SIZE = 24
 SEARCH_SCOPE_FOLDER = 'folder'
 SEARCH_SCOPE_DESCENDANTS = 'descendants'
 SEARCH_SCOPE_ALL = 'all'
+FILTER_MATCH_ALL = 'all'
+FILTER_MATCH_ANY = 'any'
+MAX_FILTER_TERMS = 20
 MAX_SAFE_ID = (1 << 63) - 1
 
 
@@ -48,7 +51,50 @@ def normalize_search_scope(raw_scope, active_folder, all_media_mode, is_search_a
     return ''
 
 
-def build_scoped_search_querysets(user, active_folder, all_media_mode, query, search_scope, tag_filter=''):
+def normalize_filter_terms(raw_terms):
+    """Trim, deduplicate case-insensitively, and bound multi-term filter keywords."""
+    normalized = []
+    seen = set()
+    for raw in (raw_terms or []):
+        term = (raw or '').strip()
+        if not term:
+            continue
+        key = term.lower()
+        if key in seen:
+            continue
+        seen.add(key)
+        normalized.append(term)
+        if len(normalized) >= MAX_FILTER_TERMS:
+            break
+    return normalized
+
+
+def normalize_filter_match(raw_match):
+    """Normalize multi-filter match mode to 'all' (includes all) or 'any' (includes one)."""
+    candidate = (raw_match or '').strip().lower()
+    if candidate == FILTER_MATCH_ANY:
+        return FILTER_MATCH_ANY
+    return FILTER_MATCH_ALL
+
+
+def _build_photo_term_q(user, term):
+    return (
+        Q(original_filename__icontains=term)
+        | Q(description__icontains=term)
+        | Q(tags__name__icontains=term, tags__owner=user)
+    )
+
+
+def build_scoped_search_querysets(
+    user,
+    active_folder,
+    all_media_mode,
+    query,
+    search_scope,
+    tag_filter='',
+    filter_terms=None,
+    filter_match=FILTER_MATCH_ALL,
+):
     """
     Build owner-scoped Django ORM querysets for matching photos and folders.
 
@@ -57,7 +103,9 @@ def build_scoped_search_querysets(user, active_folder, all_media_mode, query, se
     without per-folder queries or Python-side filtering.
     """
     q = (query or '').strip()
-    is_search_active = bool(q)
+    clean_terms = normalize_filter_terms(filter_terms)
+    match_mode = normalize_filter_match(filter_match)
+    is_search_active = bool(q or clean_terms)
 
     if all_media_mode or (active_folder is None and is_search_active):
         photos_qs = Photo.objects.filter(owner=user)
@@ -74,13 +122,29 @@ def build_scoped_search_querysets(user, active_folder, all_media_mode, query, se
         photos_qs = Photo.objects.none()
         folders_qs = Folder.objects.none()
 
-    if is_search_active:
-        photos_qs = photos_qs.filter(
-            Q(original_filename__icontains=q)
-            | Q(description__icontains=q)
-            | Q(tags__name__icontains=q, tags__owner=user)
-        ).distinct()
-        if all_media_mode or active_folder is None or search_scope == SEARCH_SCOPE_DESCENDANTS:
+    include_folders = all_media_mode or active_folder is None or search_scope == SEARCH_SCOPE_DESCENDANTS
+
+    if clean_terms:
+        if match_mode == FILTER_MATCH_ANY:
+            photo_any_q = Q()
+            folder_any_q = Q()
+            for term in clean_terms:
+                photo_any_q |= _build_photo_term_q(user, term)
+                folder_any_q |= Q(name__icontains=term)
+            photos_qs = photos_qs.filter(photo_any_q)
+            if include_folders:
+                folders_qs = folders_qs.filter(folder_any_q)
+        else:
+            # Chain .filter() per term so distinct M2M Tag rows satisfy different terms
+            for term in clean_terms:
+                photos_qs = photos_qs.filter(_build_photo_term_q(user, term))
+                if include_folders:
+                    folders_qs = folders_qs.filter(name__icontains=term)
+        photos_qs = photos_qs.distinct()
+
+    if q:
+        photos_qs = photos_qs.filter(_build_photo_term_q(user, q)).distinct()
+        if include_folders:
             folders_qs = folders_qs.filter(name__icontains=q)
 
     clean_tag = (tag_filter or '').strip().lower()
@@ -132,6 +196,8 @@ def build_query_string(
     sort_by='date_created',
     direction='desc',
     expand_raw='',
+    filter_terms=None,
+    filter_match=FILTER_MATCH_ALL,
 ):
     """Build URL-encoded query parameters (excluding `page`) to preserve search & filter state."""
     params = []
@@ -139,6 +205,12 @@ def build_query_string(
         params.append(('folder', str(folder_id)))
     if q:
         params.append(('q', q))
+    clean_terms = normalize_filter_terms(filter_terms)
+    match_mode = normalize_filter_match(filter_match)
+    for term in clean_terms:
+        params.append(('f', term))
+    if clean_terms or match_mode == FILTER_MATCH_ANY:
+        params.append(('match', match_mode))
     if search_scope and folder_id and folder_id != 'all':
         params.append(('scope', search_scope))
     if favourite_filter:
