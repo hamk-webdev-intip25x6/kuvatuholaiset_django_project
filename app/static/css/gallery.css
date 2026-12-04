@@ -1823,23 +1823,24 @@ body.scrollable-page {
   position: absolute;
   top: 16px;
   right: 20px;
-  background: transparent;
-  border: none;
+  background: var(--lightbox-nav-bg);
+  border: 1px solid var(--lightbox-nav-border);
   color: var(--text-primary);
   font-size: 26px;
-  width: 44px;
-  height: 44px;
+  width: 48px;
+  height: 48px;
   display: flex;
   align-items: center;
   justify-content: center;
   cursor: pointer;
   z-index: 1010;
   border-radius: 4px;
-  transition: background var(--transition-fast), color var(--transition-fast);
+  transition: all var(--transition-fast);
 }
 
 .lightbox-close-btn:hover {
-  background: var(--accent-tint);
+  background: var(--lightbox-nav-hover-bg);
+  border-color: var(--accent);
   color: var(--accent);
 }
 
@@ -1849,6 +1850,11 @@ body.scrollable-page {
 .drawer-close:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 2px;
+}
+
+.lightbox-close-btn:focus-visible {
+  outline-color: var(--text-primary);
+  box-shadow: 0 0 0 4px var(--lightbox-nav-bg);
 }
 
 .lightbox-nav-btn {
@@ -1948,6 +1954,13 @@ body.scrollable-page {
   z-index: 1008;
   display: flex;
   flex-direction: column;
+  max-height: 45vh;
+  max-height: 45dvh;
+  overflow-x: hidden;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior-y: contain;
+  padding: 0 env(safe-area-inset-right, 0px) env(safe-area-inset-bottom, 0px) env(safe-area-inset-left, 0px);
 }
 
 .lightbox-controls-row {
@@ -2118,13 +2131,17 @@ body.scrollable-page {
   right: 0;
   bottom: 0;
   width: 320px;
+  max-width: 100%;
   background-color: var(--bg-surface);
   border-left: 1px solid var(--border-color);
   z-index: 1015;
   display: none;
   flex-direction: column;
   overflow-y: auto;
-  padding: 24px;
+  overflow-x: hidden;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior: contain;
+  padding: calc(24px + env(safe-area-inset-top, 0px)) calc(24px + env(safe-area-inset-right, 0px)) calc(24px + env(safe-area-inset-bottom, 0px)) calc(24px + env(safe-area-inset-left, 0px));
   box-shadow: var(--lightbox-drawer-shadow);
 }
 
@@ -2237,7 +2254,11 @@ body.scrollable-page {
   display: none;
   align-items: center;
   justify-content: center;
-  padding: 16px;
+  padding: calc(16px + env(safe-area-inset-top, 0px)) calc(16px + env(safe-area-inset-right, 0px)) calc(16px + env(safe-area-inset-bottom, 0px)) calc(16px + env(safe-area-inset-left, 0px));
+  overflow-x: hidden;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior: contain;
 }
 
 .modal-backdrop.show {
@@ -2249,9 +2270,15 @@ body.scrollable-page {
   border: 1px solid var(--border-color);
   border-radius: 6px;
   width: 100%;
+  min-width: 0;
   max-width: 480px;
+  max-height: calc(100vh - 32px);
+  max-height: calc(100dvh - 32px - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px));
   box-shadow: var(--shadow-lg);
-  overflow: hidden;
+  overflow-x: hidden;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior: contain;
   animation: modalScale 0.15s ease-out;
 }
 
@@ -2726,16 +2753,31 @@ body.scrollable-page {
   bottom: 0;
   width: 290px;
   max-width: 85vw;
+  max-height: 100vh;
+  max-height: 100dvh;
   background-color: var(--bg-surface);
   border-left: 1px solid var(--border-color);
   box-shadow: var(--shadow-lg);
   z-index: 1101;
   display: flex;
   flex-direction: column;
-  padding: 16px;
+  min-width: 0;
+  padding: calc(16px + env(safe-area-inset-top, 0px)) calc(16px + env(safe-area-inset-right, 0px)) calc(16px + env(safe-area-inset-bottom, 0px)) calc(16px + env(safe-area-inset-left, 0px));
+  overflow-x: hidden;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior: contain;
   transform: translateX(100%);
   transition: transform var(--transition-normal);
   user-select: none;
+}
+
+.mobile-menu-header,
+.mobile-menu-actions,
+.mobile-menu-divider,
+.mobile-menu-list,
+.mobile-menu-footer {
+  flex-shrink: 0;
 }
 
 .mobile-menu-drawer.open {
@@ -2894,6 +2936,7 @@ body.scrollable-page {
     left: 0;
     transform: translateX(-100%);
     box-shadow: var(--shadow-lg);
+    padding-bottom: env(safe-area-inset-bottom, 0px);
   }
 
   .sidebar.open {

@@ -1171,3 +1171,39 @@ This log provides a human-readable, chronological record of all changes, directi
 - **Bounded listener lifetime:** Persistent image-viewer controls remain initialized once, while loupe-specific pointer/touch listeners are attached only for active magnification and removed idempotently. This prevents stale lens handlers and duplicate subscriptions.
 - **Application-state dismissal:** Capturing outside interactions plus observing app overlay class changes closes stale viewer state before unrelated content is exposed, while internal viewer actions remain usable.
 - **Focus and scroll preservation:** The viewer records the opening element, body overflow, and scroll coordinates, then restores them on a normal close; external overlay/navigation transitions retain the new interaction's focus instead.
+
+---
+
+## [2026-12-04] - Make Mobile Overlay Controls Scrollable on Short Viewports
+
+### 1. User Directive & Intent Reflection
+- **What the user asked:** Prevent mobile landscape and other short-height layouts from clipping controls behind fixed overlays; keep content vertically scrollable by touch, safe-area-aware, and free of unwanted horizontal scrolling, without targeting particular devices.
+
+### 2. Actions Taken (What Was Done)
+1. **Mobile Navigation ([app/static/css/gallery.css](./app/static/css/gallery.css)):** Made the menu drawer viewport-bounded and touch-scrollable, contained horizontal overflow, padded all safe-area edges, and prevented its control groups from shrinking out of reach. Added the safe-area bottom inset to the mobile sidebar.
+2. **Dialogs ([app/static/css/gallery.css](./app/static/css/gallery.css)):** Added safe-area padding and vertical touch scrolling to the modal backdrop and cards, with `vh` fallback and `dvh`-based card height limits so modal actions remain reachable.
+3. **Image Viewer ([app/static/css/gallery.css](./app/static/css/gallery.css)):** Made the bottom control bar height-aware and vertically scrollable; added safe-area padding, touch scrolling, and horizontal overflow containment to it and the image-info drawer.
+4. **Regression Coverage & Cache ([app/apps/gallery/tests/test_mobile_filter_drawer.py](./app/apps/gallery/tests/test_mobile_filter_drawer.py), [app/templates/base.html](./app/templates/base.html)):** Added CSS contract checks for overlay scroll behavior, viewport sizing, safe-area insets, and overflow containment; bumped the gallery stylesheet cache version.
+5. **Plan & Validation:** Recorded Phase 16 in `PLAN.md`; all five mobile/viewer tests and Django's system check passed.
+
+### 3. Rationale & Architecture Decisions (Why It Was Done)
+- **Viewport-driven behavior:** Use the available dynamic viewport height and scroll overflow rather than orientation or device-specific breakpoints. This also handles short portrait windows and browser chrome changes.
+- **Reachable controls:** Scroll the containing surface rather than hiding or shrinking actions; use touch momentum and safe-area padding to keep content reachable around device insets.
+- **Horizontal containment:** Each overlay scrolls vertically while clipping horizontal overflow, preserving the existing page width and responsive behavior.
+
+---
+
+## [2026-12-04] - Improve Image Viewer Close Button Visibility
+
+### 1. User Directive & Intent Reflection
+- **What the user asked:** Keep the image-viewer close button visible over both bright and dark photos, provide a touch target of at least 44×44 CSS pixels, an accessible label, clear keyboard focus, and styling consistent with the navigation controls.
+
+### 2. Actions Taken (What Was Done)
+1. **Close Control Styling ([app/static/css/gallery.css](./app/static/css/gallery.css), [app/templates/base.html](./app/templates/base.html)):** Matched the close button's translucent background, border, hover state, and 48×48px size to the previous/next controls. Added a dual-tone focus treatment using the theme text and navigation-background tokens, and bumped the stylesheet cache version.
+2. **Accessible Label & Localization ([app/templates/gallery/partials/lightbox.html](./app/templates/gallery/partials/lightbox.html), [app/locale/fi/LC_MESSAGES/django.po](./app/locale/fi/LC_MESSAGES/django.po), [app/locale/sv/LC_MESSAGES/django.po](./app/locale/sv/LC_MESSAGES/django.po)):** Set the accessible name to “Close image viewer” and added Finnish and Swedish translations.
+3. **Regression Coverage ([app/apps/gallery/tests/test_mobile_filter_drawer.py](./app/apps/gallery/tests/test_mobile_filter_drawer.py)):** Added a test for the rendered accessible name, contrasting surface tokens, 48px target, and focus ring.
+4. **Plan & Validation:** Recorded Phase 15 in `PLAN.md`; all four mobile/viewer tests and Django's system check passed, and computed worst-case text contrast against both bright/dark image extremes at 7.62:1 or higher. `compilemessages` could not run because GNU `msgfmt` is not installed; translation source catalogs were updated.
+
+### 3. Rationale & Architecture Decisions (Why It Was Done)
+- **Reliable image contrast:** The existing dark/light navigation tokens provide a semi-opaque surface, border, and appropriately contrasting foreground without relying on blend-mode rendering differences.
+- **Accessible interaction:** A 48px control exceeds the requested touch-target minimum; its translated accessible name communicates the action, while the contrasting focus treatment remains visible over either image tone.

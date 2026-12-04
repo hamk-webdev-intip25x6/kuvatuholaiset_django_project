@@ -141,6 +141,9 @@ msgstr "Sulje valikko"
 msgid "Close viewer"
 msgstr "Sulje katselin"
 
+msgid "Close image viewer"
+msgstr "Sulje kuvien katselu"
+
 msgid "Close viewer (Esc)"
 msgstr "Sulje katselin (Esc)"
 

@@ -141,6 +141,9 @@ msgstr "Stäng meny"
 msgid "Close viewer"
 msgstr "Stäng visare"
 
+msgid "Close image viewer"
+msgstr "Stäng bildvisaren"
+
 msgid "Close viewer (Esc)"
 msgstr "Stäng visare (Esc)"
 

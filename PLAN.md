@@ -131,7 +131,19 @@ Build and verify **Sane Gallery**, a responsive, secure Django web application f
 - [x] Restore prior page scrolling and focus when the viewer closes; prevent duplicate loupe listeners across repeated open/close cycles.
 - [x] Establish predictable stacking tiers for drawers, viewer controls, navigation, dialogs, and toasts, and verify markup/styles and lifecycle behavior.
 
+## Phase 15: High-Contrast Viewer Close Control
+- [x] Match the close button's translucent backdrop and border to the previous/next navigation controls so it remains visible over bright and dark images.
+- [x] Provide a 48px touch target, descriptive translated accessible label, and clearly visible keyboard-focus indicator.
+- [x] Add regression coverage for the close button's rendered label, high-contrast styling, touch target, and focus treatment.
+
+## Phase 16: Short-Viewport Mobile Overlay Scrolling
+- [x] Make mobile navigation, gallery dialogs, and image-viewer control surfaces scroll vertically when their content exceeds available viewport height.
+- [x] Preserve reachability of controls, touch scrolling, safe-area padding, and horizontal overflow containment.
+- [x] Add CSS contract coverage for viewport-based sizing, touch scrolling, safe-area insets, and horizontal overflow behavior.
+
 ## Decision & Progress Log
+- **Short-Viewport Overlay Scrolling:** Constrain overlay surfaces using `vh` fallbacks and `dvh`-relative limits, make overflowing content vertically scrollable with touch momentum, and include safe-area padding. Contain horizontal overflow at each surface rather than using orientation- or device-specific layouts.
+- **Viewer Close Button:** Reuse the lightbox navigation background/border tokens so the close control has a consistent, image-independent surface in both themes. Keep the 48px target and use a contrasting focus ring plus a second backdrop-colored ring for keyboard visibility.
 - **Loupe & Viewer Lifecycle:** Keep the magnifier DOM node inside the viewer, but attach its pointer/touch listeners only while magnification is enabled. Explicit cleanup resets its styles and active state; viewer dismissal restores prior body overflow, scroll position, and focus. External clicks, app overlays, photo-list changes, navigation, and page hiding dismiss stale viewer state.
 - **Overlay Layering:** Use deterministic tiers: gallery drawers (up to 410), viewer (1000 with internal controls), mobile navigation (1100), dialogs (1200), and toasts (2000). Lifecycle handlers close the viewer when unrelated overlays open instead of depending on stacking to hide a stale lens.
 - **Gallery Admin & Staff Media Isolation:** Keep Gallery models available to application views and the database, but do not register them with Django admin. Treat staff as ordinary owners at protected media endpoints: user-partition validation and matching Photo/UserProfile ownership are both required before a file is served.

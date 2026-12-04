@@ -1,5 +1,6 @@
 import io
 import pathlib
+import re
 import tempfile
 from PIL import Image
 from django.conf import settings
@@ -7,6 +8,7 @@ from django.contrib.auth import get_user_model
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import Client, TestCase, override_settings
 from django.urls import reverse
+from django.utils.translation import override as translation_override
 
 from gallery.models import Folder, Photo
 
@@ -79,6 +81,24 @@ class MobileFilterDrawerTemplateAndCssTests(TestCase):
                 self.assertIn('id="tab-favourites"', html)
                 self.assertIn('id="photo-select-mode-btn"', html)
 
+    def test_lightbox_close_button_has_accessible_label_and_high_contrast_styles(self):
+        with translation_override('en'):
+            resp = self.client.get(self.index_url)
+        self.assertEqual(resp.status_code, 200)
+        self.assertContains(resp, 'aria-label="Close image viewer"')
+
+        css_path = pathlib.Path(settings.BASE_DIR) / 'static' / 'css' / 'gallery.css'
+        css_text = css_path.read_text(encoding='utf-8')
+        close_rule = re.search(r'\.lightbox-close-btn\s*\{([^}]+)\}', css_text)
+        self.assertIsNotNone(close_rule)
+        close_styles = close_rule.group(1)
+        self.assertIn('background: var(--lightbox-nav-bg);', close_styles)
+        self.assertIn('border: 1px solid var(--lightbox-nav-border);', close_styles)
+        self.assertIn('width: 48px;', close_styles)
+        self.assertIn('height: 48px;', close_styles)
+        self.assertIn('.lightbox-close-btn:focus-visible', css_text)
+        self.assertIn('box-shadow: 0 0 0 4px var(--lightbox-nav-bg);', css_text)
+
     def test_mobile_filter_drawer_css_contract(self):
         css_path = pathlib.Path(settings.BASE_DIR) / 'static' / 'css' / 'gallery.css'
         css_text = css_path.read_text(encoding='utf-8')
@@ -102,6 +122,42 @@ class MobileFilterDrawerTemplateAndCssTests(TestCase):
         self.assertIn('z-index: 1100;', css_text)
         self.assertIn('z-index: 1101;', css_text)
         self.assertIn('z-index: 1200;', css_text)
+
+    def test_mobile_overlays_scroll_with_touch_and_respect_safe_areas(self):
+        css_path = pathlib.Path(settings.BASE_DIR) / 'static' / 'css' / 'gallery.css'
+        css_text = css_path.read_text(encoding='utf-8')
+
+        selectors = (
+            '.mobile-menu-drawer',
+            '.mobile-filter-drawer-body',
+            '.modal-backdrop',
+            '.modal-card',
+            '.lightbox-bottom-bar',
+            '.lightbox-info-drawer',
+        )
+        rules = {}
+        for selector in selectors:
+            rule = re.search(re.escape(selector) + r'\s*\{([^{}]*)\}', css_text)
+            self.assertIsNotNone(rule, selector)
+            rules[selector] = rule.group(1)
+            self.assertIn('overflow-x: hidden;', rules[selector], selector)
+            self.assertIn('overflow-y: auto;', rules[selector], selector)
+            self.assertIn('-webkit-overflow-scrolling: touch;', rules[selector], selector)
+
+        safe_area_insets = {
+            '.mobile-menu-drawer': ('top', 'right', 'bottom', 'left'),
+            '.modal-backdrop': ('top', 'right', 'bottom', 'left'),
+            '.modal-card': ('top', 'bottom'),
+            '.lightbox-bottom-bar': ('right', 'bottom', 'left'),
+            '.lightbox-info-drawer': ('top', 'right', 'bottom', 'left'),
+        }
+        for selector, insets in safe_area_insets.items():
+            for inset in insets:
+                self.assertIn(f'env(safe-area-inset-{inset}, 0px)', rules[selector], selector)
+
+        self.assertIn('max-height: 100dvh;', rules['.mobile-menu-drawer'])
+        self.assertIn('max-height: calc(100dvh', rules['.modal-card'])
+        self.assertIn('max-height: 45dvh;', rules['.lightbox-bottom-bar'])
 
     def test_mobile_filter_drawer_i18n_translations(self):
         with tempfile.TemporaryDirectory() as tmp_media:
