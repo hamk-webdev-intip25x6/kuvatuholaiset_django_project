@@ -1,4 +1,5 @@
 import io
+import math
 import os
 import tempfile
 from datetime import datetime
@@ -28,12 +29,51 @@ ALLOWED_EXTENSIONS_MAP = {
     '.raf': 'RAW',
 }
 
+# Camera JPEGs with embedded MPF/APP2 preview frames are decoded by Pillow as 'MPO' (MpoImageFile).
+EXPECTED_PIL_FORMATS = {
+    'JPEG': {'JPEG', 'MPO'},
+    'PNG': {'PNG'},
+}
+
+_BIDI_AND_FORMAT_CHARS = frozenset({
+    '\u200e', '\u200f',
+    '\u202a', '\u202b', '\u202c', '\u202d', '\u202e',
+    '\u2066', '\u2067', '\u2068', '\u2069',
+})
+
+
+def _strip_control_and_bidi_chars(text):
+    """Remove ASCII control characters and Unicode bidirectional override characters."""
+    return ''.join(
+        ch for ch in text
+        if ord(ch) >= 32 and ord(ch) != 127 and ch not in _BIDI_AND_FORMAT_CHARS
+    )
+
+
+def sanitize_original_filename(filename, fallback='image', max_length=255):
+    """Strip directory traversal, control/CRLF characters, and enforce max_length."""
+    if not isinstance(filename, str):
+        return fallback
+    base = os.path.basename(filename.replace('\\', '/'))
+    cleaned = ' '.join(_strip_control_and_bidi_chars(base).split())
+    if not cleaned or cleaned in ('.', '..'):
+        return fallback
+    if len(cleaned) <= max_length:
+        return cleaned
+    stem, ext = os.path.splitext(cleaned)
+    ext = ext[:32]
+    max_stem = max(1, max_length - len(ext))
+    return f"{stem[:max_stem]}{ext}"[:max_length]
+
+
 def parse_exif_datetime(dt_str):
     """Parse standard EXIF date time strings (YYYY:MM:DD HH:MM:SS) into aware datetime."""
+    if isinstance(dt_str, bytes):
+        dt_str = dt_str[:64].decode('utf-8', errors='ignore')
     if not dt_str or not isinstance(dt_str, str):
         return None
-    # Strip null bytes and extra spaces
-    cleaned = dt_str.strip().replace('\x00', '')
+    # Strip null/control bytes and extra spaces
+    cleaned = _strip_control_and_bidi_chars(dt_str[:64]).strip()
     formats = [
         '%Y:%m:%d %H:%M:%S',
         '%Y-%m-%d %H:%M:%S',
@@ -52,34 +92,216 @@ def parse_exif_datetime(dt_str):
     return None
 
 
-def extract_exif_date_from_pil(img):
-    """Extract EXIF datetime from a PIL Image."""
+def _empty_camera_metadata():
+    return {
+        'camera_make': '',
+        'camera_model': '',
+        'lens_make': '',
+        'lens_model': '',
+        'focal_length': '',
+        'aperture': '',
+        'exposure_time': '',
+        'iso_speed': '',
+        'metadata_date': None,
+    }
+
+
+def _clean_exif_text(val, max_length=120):
+    """Normalize a text EXIF value, rejecting unexpected types and control/BiDi chars."""
+    if val is None or isinstance(val, bool):
+        return ''
+    if isinstance(val, bytes):
+        text = val[:4096].decode('utf-8', errors='ignore')
+    elif isinstance(val, str):
+        text = val[:4096]
+    else:
+        return ''
+    cleaned = ' '.join(_strip_control_and_bidi_chars(text).split())
+    return cleaned[:max_length] if cleaned else ''
+
+
+def _parse_exif_float(val):
+    """Convert an EXIF numeric or rational value to a finite float, or return None."""
+    if val is None or isinstance(val, bool):
+        return None
+    try:
+        if isinstance(val, (int, float)):
+            num = float(val)
+        elif hasattr(val, 'numerator') and hasattr(val, 'denominator'):
+            if val.denominator == 0:
+                return None
+            num = float(val)
+        elif isinstance(val, (tuple, list)) and len(val) == 2:
+            if isinstance(val[0], bool) or isinstance(val[1], bool):
+                return None
+            denom = float(val[1])
+            if denom == 0:
+                return None
+            num = float(val[0]) / denom
+        elif isinstance(val, str):
+            cleaned = val.replace('\x00', '').strip()
+            if not cleaned:
+                return None
+            if '/' in cleaned:
+                parts = cleaned.split('/')
+                if len(parts) != 2:
+                    return None
+                denom = float(parts[1].strip())
+                if denom == 0:
+                    return None
+                num = float(parts[0].strip()) / denom
+            else:
+                num = float(cleaned)
+        else:
+            return None
+    except (ValueError, TypeError, ZeroDivisionError, OverflowError):
+        return None
+    return num if math.isfinite(num) else None
+
+
+def _format_decimal(value, decimals=2):
+    rounded = round(value, decimals)
+    formatted = f"{rounded:.{decimals}f}".rstrip('0').rstrip('.')
+    return formatted
+
+
+def _format_aperture(val):
+    f_num = _parse_exif_float(val)
+    if f_num is None or f_num <= 0 or f_num > 1000:
+        return ''
+    return f"f/{_format_decimal(f_num, decimals=2)}"
+
+
+def _format_exposure_time(val):
+    secs = _parse_exif_float(val)
+    if secs is None or secs <= 0 or secs > 100000:
+        return ''
+    if secs >= 1.0:
+        return f"{_format_decimal(secs, decimals=2)} s"
+    denom = round(1.0 / secs)
+    if denom >= 1 and abs(secs - (1.0 / denom)) / secs <= 0.02:
+        return f"1/{denom} s"
+    return f"{_format_decimal(secs, decimals=2)} s"
+
+
+def _format_focal_length(val):
+    mm = _parse_exif_float(val)
+    if mm is None or mm <= 0 or mm > 100000:
+        return ''
+    return f"{_format_decimal(mm, decimals=1)} mm"
+
+
+def _format_iso_speed(val):
+    if isinstance(val, (tuple, list)):
+        val = val[0] if val else None
+    iso_num = _parse_exif_float(val)
+    if iso_num is None or iso_num <= 0 or iso_num > 10_000_000:
+        return ''
+    return f"ISO {int(round(iso_num))}"
+
+
+def extract_exif_metadata_from_pil(img):
+    """Safely extract normalized camera EXIF metadata (excluding GPS) from a PIL Image."""
+    meta = _empty_camera_metadata()
     try:
         exif = img.getexif()
-        if not exif:
-            return None
-        # Tags: 36867 = DateTimeOriginal, 36868 = DateTimeDigitized, 306 = DateTime
-        for tag_id in [36867, 36868, 306]:
-            val = exif.get(tag_id)
-            if val:
-                parsed = parse_exif_datetime(str(val))
-                if parsed:
-                    return parsed
-        # Check Exif IFD
-        try:
-            exif_ifd = exif.get_ifd(ExifTags.IFD.Exif)
-            if exif_ifd:
-                for tag_id in [36867, 36868]:
-                    val = exif_ifd.get(tag_id)
-                    if val:
-                        parsed = parse_exif_datetime(str(val))
-                        if parsed:
-                            return parsed
-        except Exception:
-            pass
     except Exception:
-        pass
-    return None
+        return meta
+
+    if not exif:
+        return meta
+
+    exif_ifd = None
+    try:
+        exif_ifd = exif.get_ifd(ExifTags.IFD.Exif)
+    except Exception:
+        exif_ifd = None
+
+    def get_ifd0_first(*tag_ids):
+        for tag_id in tag_ids:
+            for source in (exif, exif_ifd):
+                if source:
+                    try:
+                        val = source.get(tag_id)
+                    except Exception:
+                        val = None
+                    if val is not None:
+                        return val
+        return None
+
+    def get_exif_first(*tag_ids):
+        for tag_id in tag_ids:
+            for source in (exif_ifd, exif):
+                if source:
+                    try:
+                        val = source.get(tag_id)
+                    except Exception:
+                        val = None
+                    if val is not None:
+                        return val
+        return None
+
+    # Text fields (Make, Model, LensMake, LensModel)
+    for key, getter, tag_id in (
+        ('camera_make', get_ifd0_first, 271),
+        ('camera_model', get_ifd0_first, 272),
+        ('lens_make', get_exif_first, 42035),
+        ('lens_model', get_exif_first, 42036),
+    ):
+        try:
+            meta[key] = _clean_exif_text(getter(tag_id), max_length=120)
+        except Exception:
+            meta[key] = ''
+
+    # Optical / exposure fields
+    try:
+        meta['focal_length'] = _format_focal_length(get_exif_first(37386))
+    except Exception:
+        meta['focal_length'] = ''
+
+    try:
+        meta['aperture'] = _format_aperture(get_exif_first(33437))
+        if not meta['aperture']:
+            apex_ap = _parse_exif_float(get_exif_first(37378))
+            if apex_ap is not None and 0 <= apex_ap <= 20:
+                meta['aperture'] = _format_aperture(2 ** (apex_ap / 2.0))
+    except Exception:
+        meta['aperture'] = ''
+
+    try:
+        meta['exposure_time'] = _format_exposure_time(get_exif_first(33434))
+    except Exception:
+        meta['exposure_time'] = ''
+
+    try:
+        meta['iso_speed'] = _format_iso_speed(get_exif_first(34855, 34867, 34866))
+    except Exception:
+        meta['iso_speed'] = ''
+
+    # Capture timestamp (DateTimeOriginal > DateTimeDigitized > DateTime)
+    for getter, tag_id in (
+        (get_exif_first, 36867),
+        (get_exif_first, 36868),
+        (get_ifd0_first, 306),
+    ):
+        try:
+            raw_dt = getter(tag_id)
+            if isinstance(raw_dt, bytes):
+                raw_dt = raw_dt.decode('utf-8', errors='ignore')
+            if raw_dt:
+                parsed = parse_exif_datetime(str(raw_dt))
+                if parsed:
+                    meta['metadata_date'] = parsed
+                    break
+        except Exception:
+            continue
+
+    return meta
+
+
+def extract_exif_date_from_pil(img):
+    """Extract EXIF datetime from a PIL Image."""
+    return extract_exif_metadata_from_pil(img)['metadata_date']
 
 
 def prepare_rgb_image(pil_img):
@@ -122,7 +344,7 @@ def process_image_file(uploaded_file, filename):
     file_size = len(raw_bytes)
     uploaded_file.seek(0)
 
-    metadata_date = None
+    camera_meta = _empty_camera_metadata()
     width = 0
     height = 0
 
@@ -154,15 +376,23 @@ def process_image_file(uploaded_file, filename):
                     except OSError:
                         pass
 
-        # Try extracting EXIF metadata date using exifread
+        # Try extracting EXIF metadata via Pillow for TIFF-compatible RAWs (e.g. DNG)
         try:
-            import exifread
-            tags = exifread.process_file(io.BytesIO(raw_bytes), stop_tag='DateTimeOriginal', details=False)
-            dt_tag = tags.get('EXIF DateTimeOriginal') or tags.get('Image DateTime')
-            if dt_tag:
-                metadata_date = parse_exif_datetime(str(dt_tag))
+            with Image.open(io.BytesIO(raw_bytes)) as raw_pil:
+                camera_meta = extract_exif_metadata_from_pil(raw_pil)
         except Exception:
             pass
+
+        # Fallback: extract EXIF metadata date using exifread if Pillow could not read it
+        if camera_meta['metadata_date'] is None:
+            try:
+                import exifread
+                tags = exifread.process_file(io.BytesIO(raw_bytes), stop_tag='DateTimeOriginal', details=False)
+                dt_tag = tags.get('EXIF DateTimeOriginal') or tags.get('Image DateTime')
+                if dt_tag:
+                    camera_meta['metadata_date'] = parse_exif_datetime(str(dt_tag))
+            except Exception:
+                pass
 
     elif file_format == 'GIF':
         if file_size == 0:
@@ -226,12 +456,16 @@ def process_image_file(uploaded_file, filename):
         except Exception as e:
             raise ValueError(_("Corrupt or invalid image file '%(filename)s': %(error)s") % {'filename': filename, 'error': str(e)})
 
-        if detected_format != file_format:
+        expected_formats = EXPECTED_PIL_FORMATS.get(file_format, {file_format})
+        if detected_format not in expected_formats:
             raise ValueError(_("Invalid %(format)s content in '%(filename)s'.") % {'format': file_format, 'filename': filename})
 
         # Re-open for processing as verify() damages image state
         base_image = Image.open(io.BytesIO(raw_bytes))
-        metadata_date = extract_exif_date_from_pil(base_image)
+        try:
+            camera_meta = extract_exif_metadata_from_pil(base_image)
+        except Exception:
+            camera_meta = _empty_camera_metadata()
 
         # Apply EXIF rotation transpose
         try:
@@ -243,7 +477,10 @@ def process_image_file(uploaded_file, filename):
         base_image = prepare_rgb_image(base_image)
 
     # Fallback for date_created
+    metadata_date = camera_meta['metadata_date']
     date_created = metadata_date or timezone.now()
+
+    safe_stem = os.path.splitext(sanitize_original_filename(filename))[0]
 
     # For GIFs, thumbnails are intentionally static JPEGs (400x400) for fast grid rendering,
     # while preview_content is omitted so the full-size lightbox serves the animated original GIF.
@@ -255,14 +492,14 @@ def process_image_file(uploaded_file, filename):
         preview_img.thumbnail((1920, 1920), Image.Resampling.LANCZOS)
         preview_io = io.BytesIO()
         preview_img.save(preview_io, format='JPEG', quality=88, optimize=True)
-        preview_content = ContentFile(preview_io.getvalue(), name=f"{os.path.splitext(filename)[0]}_preview.jpg")
+        preview_content = ContentFile(preview_io.getvalue(), name=f"{safe_stem}_preview.jpg")
 
     # Generate Thumbnail (Max 400x400)
     thumb_img = base_image.copy()
     thumb_img.thumbnail((400, 400), Image.Resampling.LANCZOS)
     thumb_io = io.BytesIO()
     thumb_img.save(thumb_io, format='JPEG', quality=82, optimize=True)
-    thumb_content = ContentFile(thumb_io.getvalue(), name=f"{os.path.splitext(filename)[0]}_thumb.jpg")
+    thumb_content = ContentFile(thumb_io.getvalue(), name=f"{safe_stem}_thumb.jpg")
 
     uploaded_file.seek(0)
 
@@ -273,6 +510,14 @@ def process_image_file(uploaded_file, filename):
         'height': height,
         'metadata_date': metadata_date,
         'date_created': date_created,
+        'camera_make': camera_meta['camera_make'],
+        'camera_model': camera_meta['camera_model'],
+        'lens_make': camera_meta['lens_make'],
+        'lens_model': camera_meta['lens_model'],
+        'focal_length': camera_meta['focal_length'],
+        'aperture': camera_meta['aperture'],
+        'exposure_time': camera_meta['exposure_time'],
+        'iso_speed': camera_meta['iso_speed'],
         'preview_content': preview_content,
         'thumb_content': thumb_content,
     }

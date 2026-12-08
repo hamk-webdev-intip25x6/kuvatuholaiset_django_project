@@ -529,3 +529,203 @@ class CustomUserModelTests(TestCase):
             self.assertNotContains(resp, 'brand-badge')
             self.assertNotContains(resp, 'btn-solid-amber')
             self.assertNotContains(resp, 'btn-outline-amber')
+
+
+class AdminBrandingTests(TestCase):
+    """Verify Django admin site branding matches Sane Gallery without altering admin behavior."""
+
+    def test_admin_site_branding_properties(self):
+        from django.contrib import admin
+
+        self.assertEqual(str(admin.site.site_header), 'Sane Gallery')
+        self.assertEqual(str(admin.site.site_title), 'Sane Gallery Admin')
+        self.assertEqual(str(admin.site.index_title), 'Sane Gallery Administration')
+
+    def test_admin_login_and_index_render_gallery_branding(self):
+        client = Client()
+        login_resp = client.get(reverse('admin:login'))
+        self.assertEqual(login_resp.status_code, 200)
+        self.assertContains(login_resp, 'Sane Gallery')
+        self.assertContains(login_resp, 'Sane Gallery Admin')
+        self.assertNotContains(login_resp, 'Django administration')
+        self.assertNotContains(login_resp, 'Django site admin')
+
+        User = get_user_model()
+        superuser = User.objects.create_superuser(username='adminbrand', password='AdminPassword123!')
+        self.assertTrue(client.login(username='adminbrand', password='AdminPassword123!'))
+
+        index_resp = client.get(reverse('admin:index'))
+        self.assertEqual(index_resp.status_code, 200)
+        self.assertContains(index_resp, 'Sane Gallery')
+        self.assertContains(index_resp, 'Sane Gallery Administration')
+        self.assertContains(index_resp, '<title>Sane Gallery Administration | Sane Gallery Admin</title>')
+        self.assertNotContains(index_resp, 'Django administration')
+        self.assertNotContains(index_resp, 'Django site admin')
+
+    def test_existing_admin_registrations_and_permissions_preserved(self):
+        from django.contrib import admin
+        from django.contrib.auth.models import Group
+        from accounts.models import UserPreference, UserProfile
+
+        User = get_user_model()
+        for model in (User, UserPreference, UserProfile, Group):
+            self.assertTrue(admin.site.is_registered(model))
+
+        regular_user = User.objects.create_user(username='nonstaffbrand', password='UserPassword123!')
+        client = Client()
+        self.assertTrue(client.login(username='nonstaffbrand', password='UserPassword123!'))
+        resp_nonstaff = client.get(reverse('admin:index'))
+        self.assertEqual(resp_nonstaff.status_code, 302)
+        self.assertIn(reverse('admin:login'), resp_nonstaff.url)
+
+
+class UsernameLengthLimitTests(TestCase):
+    """Verify the 25-character username limit across registration, settings, admin, and model."""
+
+    def test_model_field_max_length_is_25(self):
+        from django.core.exceptions import ValidationError
+
+        User = get_user_model()
+        username_field = User._meta.get_field('username')
+        self.assertEqual(username_field.max_length, 25)
+        self.assertIn('25 characters or fewer', str(username_field.help_text))
+
+        valid_user = User(username='a' * 25)
+        valid_user.set_password('StrongPass123!')
+        valid_user.full_clean()
+
+        invalid_user = User(username='a' * 26)
+        invalid_user.set_password('StrongPass123!')
+        with self.assertRaises(ValidationError) as ctx:
+            invalid_user.full_clean()
+        self.assertIn('username', ctx.exception.message_dict)
+
+    def test_registration_accepts_25_chars_and_rejects_26_chars(self):
+        User = get_user_model()
+        client = Client()
+        register_url = reverse('register')
+
+        # HTML maxlength and help text rendered on registration form
+        resp_get = client.get(register_url)
+        self.assertEqual(resp_get.status_code, 200)
+        self.assertContains(resp_get, 'maxlength="25"')
+        self.assertContains(resp_get, '25 characters or fewer')
+
+        # Exactly 25 characters is accepted
+        username_25 = 'u' * 25
+        resp_ok = client.post(register_url, {
+            'username': username_25,
+            'password1': 'StrongUserPass123!',
+            'password2': 'StrongUserPass123!',
+        })
+        self.assertEqual(resp_ok.status_code, 302)
+        self.assertTrue(User.objects.filter(username=username_25).exists())
+
+        # 26 characters is rejected server-side with clear validation error
+        client.logout()
+        username_26 = 'v' * 26
+        resp_too_long = client.post(register_url, {
+            'username': username_26,
+            'password1': 'StrongUserPass123!',
+            'password2': 'StrongUserPass123!',
+        })
+        self.assertEqual(resp_too_long.status_code, 200)
+        self.assertFalse(User.objects.filter(username=username_26).exists())
+        self.assertContains(resp_too_long, 'at most 25 characters')
+
+    def test_registration_preserves_uniqueness_and_format_validation(self):
+        User = get_user_model()
+        User.objects.create_user(username='existing_user', password='StrongUserPass123!')
+        client = Client()
+        register_url = reverse('register')
+
+        resp_dup = client.post(register_url, {
+            'username': 'existing_user',
+            'password1': 'StrongUserPass123!',
+            'password2': 'StrongUserPass123!',
+        })
+        self.assertEqual(resp_dup.status_code, 200)
+        self.assertContains(resp_dup, 'already exists')
+
+        resp_bad_chars = client.post(register_url, {
+            'username': 'bad user!',
+            'password1': 'StrongUserPass123!',
+            'password2': 'StrongUserPass123!',
+        })
+        self.assertEqual(resp_bad_chars.status_code, 200)
+        self.assertContains(resp_bad_chars, 'Enter a valid username')
+        self.assertFalse(User.objects.filter(username='bad user!').exists())
+
+    def test_username_change_accepts_25_chars_and_rejects_26_chars(self):
+        User = get_user_model()
+        user = User.objects.create_user(username='short_user', password='StrongUserPass123!')
+        other = User.objects.create_user(username='taken_name', password='StrongUserPass123!')
+        client = Client()
+        self.assertTrue(client.login(username='short_user', password='StrongUserPass123!'))
+
+        # Settings template renders maxlength="25"
+        resp_settings = client.get(reverse('account_settings'))
+        self.assertEqual(resp_settings.status_code, 200)
+        self.assertContains(resp_settings, 'maxlength="25"')
+
+        change_url = reverse('account_change_username')
+
+        # 26 characters rejected server-side with useful error
+        resp_long = client.post(change_url, {'username': 'x' * 26})
+        self.assertEqual(resp_long.status_code, 200)
+        self.assertContains(resp_long, 'at most 25 characters')
+        user.refresh_from_db()
+        self.assertEqual(user.username, 'short_user')
+
+        # Existing uniqueness (case-insensitive) and format validation still work
+        resp_dup = client.post(change_url, {'username': other.username.upper()})
+        self.assertEqual(resp_dup.status_code, 200)
+        self.assertContains(resp_dup, 'already taken')
+
+        resp_invalid = client.post(change_url, {'username': 'bad name!'})
+        self.assertEqual(resp_invalid.status_code, 200)
+        self.assertContains(resp_invalid, 'Enter a valid username')
+
+        # Exactly 25 characters is accepted
+        username_25 = 'n' * 25
+        resp_ok = client.post(change_url, {'username': username_25}, follow=True)
+        self.assertEqual(resp_ok.status_code, 200)
+        user.refresh_from_db()
+        self.assertEqual(user.username, username_25)
+
+    def test_login_template_and_admin_forms_enforce_25_char_limit(self):
+        from accounts.forms import CustomAdminUserCreationForm, CustomUserChangeForm
+
+        client = Client()
+        resp_login = client.get(reverse('login'))
+        self.assertEqual(resp_login.status_code, 200)
+        self.assertContains(resp_login, 'maxlength="25"')
+
+        User = get_user_model()
+        superuser = User.objects.create_superuser(username='root_checker', password='AdminPassword123!')
+        self.assertTrue(client.login(username='root_checker', password='AdminPassword123!'))
+
+        resp_admin_add = client.get(reverse('admin:accounts_user_add'))
+        self.assertEqual(resp_admin_add.status_code, 200)
+        self.assertContains(resp_admin_add, 'maxlength="25"')
+
+        add_form_ok = CustomAdminUserCreationForm(data={
+            'username': 'a' * 25,
+            'password1': 'StrongUserPass123!',
+            'password2': 'StrongUserPass123!',
+        })
+        self.assertTrue(add_form_ok.is_valid(), add_form_ok.errors)
+
+        add_form_bad = CustomAdminUserCreationForm(data={
+            'username': 'a' * 26,
+            'password1': 'StrongUserPass123!',
+            'password2': 'StrongUserPass123!',
+        })
+        self.assertFalse(add_form_bad.is_valid())
+        self.assertIn('username', add_form_bad.errors)
+        self.assertIn('25', str(add_form_bad.errors['username']))
+
+        change_form_bad = CustomUserChangeForm(instance=superuser, data={'username': 'b' * 26})
+        self.assertFalse(change_form_bad.is_valid())
+        self.assertIn('username', change_form_bad.errors)
+        self.assertIn('25', str(change_form_bad.errors['username']))

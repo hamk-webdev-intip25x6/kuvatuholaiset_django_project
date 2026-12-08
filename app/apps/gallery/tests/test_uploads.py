@@ -10,7 +10,7 @@ from PIL import Image
 import numpy as np
 
 from gallery.models import Folder, Photo
-from gallery.services.image_processor import process_image_file
+from gallery.services.image_processor import process_image_file, sanitize_original_filename
 
 User = get_user_model()
 
@@ -399,3 +399,363 @@ class LightboxImageSourceTests(TestCase):
                 other_client = Client()
                 self.assertTrue(other_client.login(username='otherviewer', password='Password123!'))
                 self.assertEqual(other_client.get(payload['original_url']).status_code, 404)
+
+
+class CameraExifMetadataTests(TestCase):
+    """Verify EXIF camera metadata extraction, normalization, privacy, resilience, and display."""
+
+    def setUp(self):
+        self.user = User.objects.create_user(username='exifuser', password='Password123!')
+        self.client = Client()
+        self.assertTrue(self.client.login(username='exifuser', password='Password123!'))
+        self.folder = Folder.objects.create(owner=self.user, name='ExifFolder')
+
+    def _make_jpeg_with_exif(self, *, ifd0=None, exif_ifd=None, gps_ifd=None):
+        from PIL import ExifTags
+
+        img = Image.new('RGB', (320, 240), color='navy')
+        exif = Image.Exif()
+        for k, v in (ifd0 or {}).items():
+            exif[k] = v
+        if exif_ifd:
+            sub_ifd = exif.get_ifd(ExifTags.IFD.Exif)
+            for k, v in exif_ifd.items():
+                sub_ifd[k] = v
+        if gps_ifd:
+            gps = exif.get_ifd(ExifTags.IFD.GPSInfo)
+            for k, v in gps_ifd.items():
+                gps[k] = v
+        buf = io.BytesIO()
+        img.save(buf, format='JPEG', exif=exif.tobytes() if (ifd0 or exif_ifd or gps_ifd) else b'')
+        buf.seek(0)
+        return buf.getvalue()
+
+    def test_upload_with_complete_exif_metadata_and_privacy(self):
+        from PIL.TiffImagePlugin import IFDRational
+
+        raw_bytes = self._make_jpeg_with_exif(
+            ifd0={
+                271: 'Canon',
+                272: 'Canon EOS R5',
+                306: '2025:01:01 00:00:00',
+            },
+            exif_ifd={
+                42035: 'Canon',
+                42036: 'RF 50mm F1.8 STM',
+                37386: IFDRational(50, 1),
+                33437: IFDRational(28, 10),
+                33434: IFDRational(1, 250),
+                34855: 400,
+                36867: '2024:08:15 14:30:05',
+            },
+            gps_ifd={
+                1: 'N',
+                2: (IFDRational(60, 1), IFDRational(10, 1), IFDRational(10, 1)),
+                3: 'E',
+                4: (IFDRational(24, 1), IFDRational(56, 1), IFDRational(0, 1)),
+            },
+        )
+
+        with tempfile.TemporaryDirectory() as tmp_media:
+            with override_settings(MEDIA_ROOT=tmp_media):
+                upload = SimpleUploadedFile('complete_exif.jpg', raw_bytes, content_type='image/jpeg')
+                resp = self.client.post(reverse('gallery:photo_upload'), {
+                    'files': [upload],
+                    'folder': self.folder.id,
+                })
+                self.assertEqual(resp.status_code, 302)
+
+                photo = Photo.objects.get(owner=self.user, original_filename='complete_exif.jpg')
+                self.assertEqual(photo.camera_make, 'Canon')
+                self.assertEqual(photo.camera_model, 'Canon EOS R5')
+                self.assertEqual(photo.lens_make, 'Canon')
+                self.assertEqual(photo.lens_model, 'RF 50mm F1.8 STM')
+                self.assertEqual(photo.focal_length, '50 mm')
+                self.assertEqual(photo.aperture, 'f/2.8')
+                self.assertEqual(photo.exposure_time, '1/250 s')
+                self.assertEqual(photo.iso_speed, 'ISO 400')
+                self.assertIsNotNone(photo.metadata_date)
+                self.assertEqual(photo.metadata_date.strftime('%Y-%m-%d %H:%M:%S'), '2024-08-15 14:30:05')
+
+                detail_resp = self.client.get(reverse('gallery:photo_detail_json', kwargs={'pk': photo.id}))
+                self.assertEqual(detail_resp.status_code, 200)
+                payload = detail_resp.json()
+                self.assertEqual(payload['camera_make'], 'Canon')
+                self.assertEqual(payload['camera_model'], 'Canon EOS R5')
+                self.assertEqual(payload['lens_make'], 'Canon')
+                self.assertEqual(payload['lens_model'], 'RF 50mm F1.8 STM')
+                self.assertEqual(payload['focal_length'], '50 mm')
+                self.assertEqual(payload['aperture'], 'f/2.8')
+                self.assertEqual(payload['exposure_time'], '1/250 s')
+                self.assertEqual(payload['iso_speed'], 'ISO 400')
+                self.assertEqual(payload['metadata_date'], '2024-08-15 14:30:05')
+                # GPS data must never be exposed
+                payload_text = detail_resp.content.decode('utf-8').lower()
+                self.assertNotIn('gps', payload_text)
+                self.assertNotIn('latitude', payload_text)
+                self.assertNotIn('longitude', payload_text)
+
+                # User-entered description is never overwritten and metadata stays intact
+                update_resp = self.client.post(
+                    reverse('gallery:photo_update', kwargs={'pk': photo.id}),
+                    {'description': 'Sunset shot', 'tags': 'nature'},
+                )
+                self.assertEqual(update_resp.status_code, 200)
+                photo.refresh_from_db()
+                self.assertEqual(photo.description, 'Sunset shot')
+                self.assertEqual(photo.camera_make, 'Canon')
+
+    def test_upload_with_partial_exif_metadata(self):
+        from PIL.TiffImagePlugin import IFDRational
+
+        raw_bytes = self._make_jpeg_with_exif(
+            ifd0={271: 'Fujifilm', 272: 'X-T5'},
+            exif_ifd={33437: IFDRational(4, 1), 34855: 160},
+        )
+        with tempfile.TemporaryDirectory() as tmp_media:
+            with override_settings(MEDIA_ROOT=tmp_media):
+                upload = SimpleUploadedFile('partial_exif.jpg', raw_bytes, content_type='image/jpeg')
+                resp = self.client.post(reverse('gallery:photo_upload'), {
+                    'files': [upload],
+                    'folder': self.folder.id,
+                })
+                self.assertEqual(resp.status_code, 302)
+
+                photo = Photo.objects.get(owner=self.user, original_filename='partial_exif.jpg')
+                self.assertEqual(photo.camera_make, 'Fujifilm')
+                self.assertEqual(photo.camera_model, 'X-T5')
+                self.assertEqual(photo.aperture, 'f/4')
+                self.assertEqual(photo.iso_speed, 'ISO 160')
+                self.assertEqual(photo.lens_make, '')
+                self.assertEqual(photo.lens_model, '')
+                self.assertEqual(photo.focal_length, '')
+                self.assertEqual(photo.exposure_time, '')
+                self.assertIsNone(photo.metadata_date)
+
+                detail_resp = self.client.get(reverse('gallery:photo_detail_json', kwargs={'pk': photo.id}))
+                payload = detail_resp.json()
+                self.assertEqual(payload['camera_make'], 'Fujifilm')
+                self.assertEqual(payload['lens_model'], '')
+                self.assertEqual(payload['metadata_date'], '')
+
+    def test_upload_with_no_exif_metadata_and_non_exif_format(self):
+        # Plain JPEG without EXIF + GIF (format without EXIF support)
+        jpg_buf = io.BytesIO()
+        Image.new('RGB', (200, 150), color='teal').save(jpg_buf, format='JPEG')
+        gif_buf = io.BytesIO()
+        Image.new('RGB', (160, 120), color='gold').save(gif_buf, format='GIF')
+
+        with tempfile.TemporaryDirectory() as tmp_media:
+            with override_settings(MEDIA_ROOT=tmp_media):
+                resp = self.client.post(reverse('gallery:photo_upload'), {
+                    'files': [
+                        SimpleUploadedFile('no_exif.jpg', jpg_buf.getvalue(), content_type='image/jpeg'),
+                        SimpleUploadedFile('no_exif.gif', gif_buf.getvalue(), content_type='image/gif'),
+                    ],
+                    'folder': self.folder.id,
+                })
+                self.assertEqual(resp.status_code, 302)
+
+                for fname in ('no_exif.jpg', 'no_exif.gif'):
+                    photo = Photo.objects.get(owner=self.user, original_filename=fname)
+                    self.assertEqual(photo.camera_make, '')
+                    self.assertEqual(photo.camera_model, '')
+                    self.assertEqual(photo.lens_make, '')
+                    self.assertEqual(photo.lens_model, '')
+                    self.assertEqual(photo.focal_length, '')
+                    self.assertEqual(photo.aperture, '')
+                    self.assertEqual(photo.exposure_time, '')
+                    self.assertEqual(photo.iso_speed, '')
+                    self.assertIsNone(photo.metadata_date)
+
+                # Lightbox renders optional metadata rows hidden by default (no 'None' placeholder)
+                index_resp = self.client.get(f"{reverse('gallery:index')}?folder={self.folder.id}")
+                self.assertEqual(index_resp.status_code, 200)
+                for row_id in (
+                    'meta-row-metadata-date',
+                    'meta-row-camera-make',
+                    'meta-row-camera-model',
+                    'meta-row-lens-make',
+                    'meta-row-lens-model',
+                    'meta-row-focal-length',
+                    'meta-row-aperture',
+                    'meta-row-exposure-time',
+                    'meta-row-iso-speed',
+                ):
+                    self.assertContains(index_resp, f'id="{row_id}" hidden')
+
+    def test_malformed_or_unexpected_exif_values_do_not_break_extraction_or_upload(self):
+        from PIL.TiffImagePlugin import IFDRational
+        from gallery.services.image_processor import extract_exif_metadata_from_pil
+
+        class FakeExif(dict):
+            def get_ifd(self, _ifd):
+                return {
+                    42035: ['unexpected', 'list'],  # unexpected type for text
+                    42036: 12345,  # unexpected numeric type for lens model
+                    37386: IFDRational(50, 0),  # zero denominator -> NaN
+                    33437: -2.5,  # negative f-number
+                    33434: 'not-a-fraction',  # malformed exposure time
+                    34855: 'ISO_BAD',  # malformed ISO
+                    36867: '9999:99:99 99:99:99',  # invalid date
+                    65000: b'\xff\xfe\x00unrecognized-tag',  # unrecognized tag ID
+                }
+
+        class FakeImg:
+            def getexif(self):
+                return FakeExif({
+                    271: b'Nikon\x00\x00',  # valid with trailing null bytes
+                    272: True,  # unexpected bool
+                })
+
+        meta = extract_exif_metadata_from_pil(FakeImg())
+        self.assertEqual(meta['camera_make'], 'Nikon')
+        self.assertEqual(meta['camera_model'], '')
+        self.assertEqual(meta['lens_make'], '')
+        self.assertEqual(meta['lens_model'], '')
+        self.assertEqual(meta['focal_length'], '')
+        self.assertEqual(meta['aperture'], '')
+        self.assertEqual(meta['exposure_time'], '')
+        self.assertEqual(meta['iso_speed'], '')
+        self.assertIsNone(meta['metadata_date'])
+
+        # End-to-end upload with malformed Pillow EXIF still succeeds
+        raw_bytes = self._make_jpeg_with_exif(
+            ifd0={271: 'Sony\x00', 272: 'ILCE-7M4', 306: 'invalid-date'},
+            exif_ifd={37386: IFDRational(10, 0), 33434: IFDRational(0, 1)},
+        )
+        with tempfile.TemporaryDirectory() as tmp_media:
+            with override_settings(MEDIA_ROOT=tmp_media):
+                upload = SimpleUploadedFile('malformed_exif.jpg', raw_bytes, content_type='image/jpeg')
+                resp = self.client.post(reverse('gallery:photo_upload'), {
+                    'files': [upload],
+                    'folder': self.folder.id,
+                })
+                self.assertEqual(resp.status_code, 302)
+                photo = Photo.objects.get(owner=self.user, original_filename='malformed_exif.jpg')
+                self.assertEqual(photo.camera_make, 'Sony')
+                self.assertEqual(photo.camera_model, 'ILCE-7M4')
+                self.assertEqual(photo.focal_length, '')
+                self.assertEqual(photo.exposure_time, '')
+                self.assertIsNone(photo.metadata_date)
+
+    @patch('gallery.services.image_processor.extract_exif_metadata_from_pil', side_effect=RuntimeError('EXIF parser failure'))
+    def test_upload_succeeds_even_when_metadata_extraction_fails(self, _mock_extract):
+        buf = io.BytesIO()
+        Image.new('RGB', (300, 200), color='orange').save(buf, format='JPEG')
+        buf.seek(0)
+
+        with tempfile.TemporaryDirectory() as tmp_media:
+            with override_settings(MEDIA_ROOT=tmp_media):
+                upload = SimpleUploadedFile('exif_crash.jpg', buf.read(), content_type='image/jpeg')
+                resp = self.client.post(reverse('gallery:photo_upload'), {
+                    'files': [upload],
+                    'folder': self.folder.id,
+                })
+                self.assertEqual(resp.status_code, 302)
+                photo = Photo.objects.get(owner=self.user, original_filename='exif_crash.jpg')
+                self.assertEqual(photo.width, 300)
+                self.assertEqual(photo.height, 200)
+                self.assertEqual(photo.camera_make, '')
+                self.assertIsNone(photo.metadata_date)
+                self.assertTrue(photo.thumbnail.storage.exists(photo.thumbnail.name))
+                self.assertTrue(photo.preview_image.storage.exists(photo.preview_image.name))
+
+    def test_camera_mpo_jpeg_upload_succeeds_and_spoofed_extension_rejected(self):
+        from PIL.TiffImagePlugin import IFDRational
+
+        primary = Image.new('RGB', (640, 480), color='forestgreen')
+        embedded_preview = Image.new('RGB', (160, 120), color='gray')
+        exif = Image.Exif()
+        exif[271] = 'SONY'
+        exif[272] = 'ILCE-7M4'
+        exif_ifd = exif.get_ifd(0x8769)
+        exif_ifd[33437] = IFDRational(56, 10)
+        exif_ifd[34855] = 200
+
+        mpo_buf = io.BytesIO()
+        primary.save(mpo_buf, format='MPO', save_all=True, append_images=[embedded_preview], exif=exif.tobytes())
+        mpo_bytes = mpo_buf.getvalue()
+
+        with Image.open(io.BytesIO(mpo_bytes)) as check_img:
+            self.assertEqual(check_img.format, 'MPO')
+
+        with tempfile.TemporaryDirectory() as tmp_media:
+            with override_settings(MEDIA_ROOT=tmp_media):
+                upload = SimpleUploadedFile('DSC06837.JPG', mpo_bytes, content_type='image/jpeg')
+                resp = self.client.post(reverse('gallery:photo_upload'), {
+                    'files': [upload],
+                    'folder': self.folder.id,
+                })
+                self.assertEqual(resp.status_code, 302)
+                photo = Photo.objects.get(owner=self.user, original_filename='DSC06837.JPG')
+                self.assertEqual(photo.file_format, 'JPEG')
+                self.assertEqual(photo.width, 640)
+                self.assertEqual(photo.height, 480)
+                self.assertEqual(photo.camera_make, 'SONY')
+                self.assertEqual(photo.camera_model, 'ILCE-7M4')
+                self.assertEqual(photo.aperture, 'f/5.6')
+                self.assertEqual(photo.iso_speed, 'ISO 200')
+                self.assertTrue(photo.thumbnail.storage.exists(photo.thumbnail.name))
+                self.assertTrue(photo.preview_image.storage.exists(photo.preview_image.name))
+
+        # Spoofed .png containing JPEG/MPO bytes must still be rejected
+        with self.assertRaises(ValueError):
+            process_image_file(io.BytesIO(mpo_bytes), 'spoofed.png')
+
+        # Spoofed .jpg containing PNG bytes must still be rejected
+        png_buf = io.BytesIO()
+        Image.new('RGB', (100, 100), color='red').save(png_buf, format='PNG')
+        with self.assertRaises(ValueError):
+            process_image_file(io.BytesIO(png_buf.getvalue()), 'spoofed.jpg')
+
+    def test_hostile_exif_text_is_bounded_normalized_and_not_copied_to_derivatives(self):
+        malicious_text = '<img src=x onerror=alert(1)>'
+        raw_bytes = self._make_jpeg_with_exif(
+            ifd0={
+                271: f'{malicious_text}\r\n',
+                272: '<script>alert(1)</script>',
+            },
+            exif_ifd={42036: 'x' * 5000},
+        )
+
+        with tempfile.TemporaryDirectory() as tmp_media:
+            with override_settings(MEDIA_ROOT=tmp_media):
+                upload = SimpleUploadedFile(
+                    'metadata.jpg',
+                    raw_bytes,
+                    content_type='image/jpeg',
+                )
+                response = self.client.post(reverse('gallery:photo_upload'), {
+                    'files': [upload],
+                    'folder': self.folder.id,
+                })
+                self.assertEqual(response.status_code, 302)
+
+                photo = Photo.objects.get(owner=self.user, original_filename='metadata.jpg')
+                self.assertEqual(photo.camera_make, malicious_text)
+                self.assertEqual(photo.camera_model, '<script>alert(1)</script>')
+                self.assertEqual(len(photo.lens_model), 120)
+
+                detail = self.client.get(
+                    reverse('gallery:photo_detail_json', kwargs={'pk': photo.id})
+                ).json()
+                self.assertEqual(detail['camera_make'], malicious_text)
+                self.assertEqual(detail['camera_model'], '<script>alert(1)</script>')
+
+                for image_field in (photo.preview_image, photo.thumbnail):
+                    with image_field.open('rb') as image_file:
+                        with Image.open(image_file) as derived_image:
+                            self.assertFalse(derived_image.getexif())
+
+    def test_filename_sanitizer_removes_paths_controls_and_bidi_overrides(self):
+        unsafe_name = '..\\outside\\photo\r\nX-Injected: yes\u202e.jpg'
+        safe_name = sanitize_original_filename(unsafe_name)
+
+        self.assertEqual(safe_name, 'photoX-Injected: yes.jpg')
+        self.assertNotIn('\\', safe_name)
+        self.assertNotIn('/', safe_name)
+        self.assertNotIn('\r', safe_name)
+        self.assertNotIn('\n', safe_name)
+        self.assertNotIn('\u202e', safe_name)
+        self.assertLessEqual(len(sanitize_original_filename('a' * 300 + '.jpg')), 255)

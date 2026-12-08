@@ -32,7 +32,7 @@
       {% for field in form %}
         <div class="form-group" style="margin-bottom: 14px;">
           <label for="{{ field.id_for_label }}" class="form-label">{{ field.label }}</label>
-          <input type="{{ field.field.widget.input_type }}" name="{{ field.html_name }}" id="{{ field.id_for_label }}" class="form-input" {% if field.field.required %}required{% endif %} placeholder="{{ field.help_text|striptags|truncatechars:40 }}">
+          <input type="{{ field.field.widget.input_type }}" name="{{ field.html_name }}" id="{{ field.id_for_label }}" class="form-input" {% if field.field.max_length %}maxlength="{{ field.field.max_length }}"{% endif %} {% if field.field.required %}required{% endif %} placeholder="{{ field.help_text|striptags|truncatechars:40 }}">
           {% if field.help_text %}
             <small style="font-size: 10px; color: var(--text-muted); margin-top: 3px;">{{ field.help_text|striptags }}</small>
           {% endif %}

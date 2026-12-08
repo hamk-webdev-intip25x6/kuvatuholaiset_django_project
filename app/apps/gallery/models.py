@@ -380,6 +380,14 @@ class Photo(models.Model):
     date_modified = models.DateTimeField(auto_now=True)
     date_created = models.DateTimeField(default=timezone.now)
     metadata_date = models.DateTimeField(null=True, blank=True)
+    camera_make = models.CharField(max_length=120, blank=True, default='')
+    camera_model = models.CharField(max_length=120, blank=True, default='')
+    lens_make = models.CharField(max_length=120, blank=True, default='')
+    lens_model = models.CharField(max_length=120, blank=True, default='')
+    focal_length = models.CharField(max_length=32, blank=True, default='')
+    aperture = models.CharField(max_length=32, blank=True, default='')
+    exposure_time = models.CharField(max_length=32, blank=True, default='')
+    iso_speed = models.CharField(max_length=32, blank=True, default='')
 
     class Meta:
         ordering = ['-date_added']

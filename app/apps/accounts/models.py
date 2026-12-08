@@ -49,13 +49,14 @@ class UserManager(BaseUserManager):
 class User(AbstractBaseUser, PermissionsMixin):
     """Custom user model authenticated by username and password without an email field."""
 
+    MAX_USERNAME_LENGTH = 25
     username_validator = UnicodeUsernameValidator()
 
     username = models.CharField(
         _('username'),
-        max_length=150,
+        max_length=MAX_USERNAME_LENGTH,
         unique=True,
-        help_text=_('Required. 150 characters or fewer. Letters, digits and @/./+/-/_ only.'),
+        help_text=_('Required. 25 characters or fewer. Letters, digits and @/./+/-/_ only.'),
         validators=[username_validator],
         error_messages={
             'unique': _('A user with that username already exists.'),

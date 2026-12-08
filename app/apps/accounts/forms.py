@@ -14,7 +14,12 @@ MIN_AVATAR_DIMENSION = 32
 MAX_AVATAR_DIMENSION = 4096
 TARGET_AVATAR_SIZE = (512, 512)
 ALLOWED_AVATAR_EXTENSIONS = {'.jpg', '.jpeg', '.png', '.webp'}
-ALLOWED_AVATAR_PIL_FORMATS = {'JPEG', 'PNG', 'WEBP'}
+EXPECTED_AVATAR_PIL_FORMATS = {
+    '.jpg': {'JPEG', 'MPO'},
+    '.jpeg': {'JPEG', 'MPO'},
+    '.png': {'PNG'},
+    '.webp': {'WEBP'},
+}
 
 
 class CustomUserCreationForm(BaseUserCreationForm):
@@ -51,7 +56,7 @@ class UsernameChangeForm(forms.Form):
     """Validated form for changing an authenticated user's username."""
 
     username = forms.CharField(
-        max_length=150,
+        max_length=User.MAX_USERNAME_LENGTH,
         required=True,
         widget=forms.TextInput(attrs={
             'class': 'form-input',
@@ -127,7 +132,8 @@ class ProfilePictureForm(forms.Form):
         except Exception:
             raise forms.ValidationError(_('Invalid or corrupted image file.'))
 
-        if detected_format not in ALLOWED_AVATAR_PIL_FORMATS:
+        expected_formats = EXPECTED_AVATAR_PIL_FORMATS.get(ext, set())
+        if detected_format not in expected_formats:
             raise forms.ValidationError(_('Unsupported image content. Allowed formats: JPEG, PNG, WEBP.'))
 
         try:

@@ -1242,3 +1242,117 @@ This log provides a human-readable, chronological record of all changes, directi
 - **Preserving Hierarchy & URLs:** Existing `upload_to` callables (`users/<user_id>/<subfolder>/YYYY/MM/<uuid><ext>`) already emit POSIX forward-slash keys, which map directly to Azure Blob virtual directories, and templates/JS already consume `.url` dynamically.
 - **Zero Local Disk Assumptions:** Removing `.path`, `os.path.isfile`, `os.remove`, `open(local_path)`, and production `MEDIA_ROOT` ensures compatibility with Azure App Service (Linux) ephemeral containers, while `AZURE_URL_EXPIRATION_SECS` supports time-limited SAS URLs on private containers.
 - **Secretless & Key Vault Ready:** All sensitive settings read from `os.getenv(...)` with `None` credential defaults when Managed Identity is adopted later.
+
+
+---
+
+## [2026-12-08] - Customize Django Admin Branding
+
+### 1. User Directive & Intent Reflection
+- **What the user asked:**
+  - Update the Django admin site's visible branding (`site_header`, `site_title`, `index_title`) to match the gallery's existing name (`Sane Gallery`) without inventing a new site name.
+  - Follow KISS principles, keep Django admin's default colors, layout, templates, permissions, model registrations, filters, search fields, actions, and navigation behavior unchanged.
+
+### 2. Actions Taken (What Was Done)
+1. **Admin Site Branding ([app/config/urls.py](./app/config/urls.py)):**
+   - Configured `admin.site.site_header = _('Sane Gallery')`, `admin.site.site_title = _('Sane Gallery Admin')`, and `admin.site.index_title = _('Sane Gallery Administration')` using `django.utils.translation.gettext_lazy`.
+2. **Locale Catalogs ([app/locale/fi/LC_MESSAGES/django.po](./app/locale/fi/LC_MESSAGES/django.po), [app/locale/sv/LC_MESSAGES/django.po](./app/locale/sv/LC_MESSAGES/django.po)):**
+   - Added Finnish and Swedish translations for `"Sane Gallery Admin"` and `"Sane Gallery Administration"` and compiled `.mo` catalogs with `app/compile_locales.py`.
+3. **Tests ([app/apps/accounts/tests.py](./app/apps/accounts/tests.py)):**
+   - Added `AdminBrandingTests` verifying `site_header`, `site_title`, and `index_title`, rendered branding on `/admin/login/` and `/admin/`, absence of default `"Django administration"`/`"Django site admin"` branding, and preservation of existing model registrations and non-staff access restrictions.
+
+### 3. Rationale & Architecture Decisions (Why It Was Done)
+- **Minimal Project-Level Configuration:** Setting `admin.site.*` attributes directly in `config/urls.py` avoids custom admin templates, custom `AdminSite` subclasses, or changes to `accounts/admin.py` and `gallery/admin.py`, keeping Django admin's default UI and all existing registrations/permissions untouched.
+- **Consistent Existing Brand & i18n:** Reuses the established `Sane Gallery` project name with `gettext_lazy` so multi-language support (`en`, `fi`, `sv`) remains consistent across the site.
+
+
+---
+
+## [2026-12-08] - Reduce Maximum Username Length to 25 Characters
+
+### 1. User Directive & Intent Reflection
+- **What the user asked:**
+  - Reduce the application-level maximum username length from 150 characters to 25 characters consistently across user creation and username editing workflows.
+  - Inspect the active user model first, update the custom user model and generate a migration, update HTML `maxlength` attributes alongside server-side validation, preserve Django's username format and uniqueness checks, verify existing database compatibility before applying DB constraints, and add thorough tests.
+
+### 2. Actions Taken (What Was Done)
+1. **Database Compatibility Check:**
+   - Inspected existing users in `app/db.sqlite3` (`admin` [5 chars], `sanepanee` [9 chars]) and confirmed 0 users exceed 25 characters.
+2. **Custom User Model & Migration ([app/apps/accounts/models.py](./app/apps/accounts/models.py), [app/apps/accounts/migrations/0003_alter_user_username.py](./app/apps/accounts/migrations/0003_alter_user_username.py)):**
+   - Added `User.MAX_USERNAME_LENGTH = 25`, updated `User.username` to `max_length=25` and `help_text=_('Required. 25 characters or fewer. Letters, digits and @/./+/-/_ only.')`, and generated/applied `accounts.0003_alter_user_username`.
+3. **Forms & Templates ([app/apps/accounts/forms.py](./app/apps/accounts/forms.py), [app/templates/accounts/register.html](./app/templates/accounts/register.html), [app/templates/accounts/settings.html](./app/templates/accounts/settings.html), [app/templates/accounts/login.html](./app/templates/accounts/login.html)):**
+   - Updated `UsernameChangeForm.username` to `max_length=User.MAX_USERNAME_LENGTH`.
+   - Updated `register.html` to emit `maxlength="{{ field.field.max_length }}"`, `settings.html` to emit `maxlength="{{ username_form.username.field.max_length|default:25 }}"`, and `login.html` to use `maxlength="25"`.
+4. **Locale Catalogs ([app/locale/fi/LC_MESSAGES/django.po](./app/locale/fi/LC_MESSAGES/django.po), [app/locale/sv/LC_MESSAGES/django.po](./app/locale/sv/LC_MESSAGES/django.po)):**
+   - Updated Finnish and Swedish help-text translations to reference 25 characters and recompiled `.mo` catalogs with `app/compile_locales.py`.
+5. **Tests ([app/apps/accounts/tests.py](./app/apps/accounts/tests.py)):**
+   - Added `UsernameLengthLimitTests` covering 25-char acceptance, 26-char server-side rejection and error display, HTML `maxlength="25"`, uniqueness/format checks across registration, account settings, and Django admin user forms, and model validation.
+
+### 3. Rationale & Architecture Decisions (Why It Was Done)
+- **Single Source of Truth (`User.MAX_USERNAME_LENGTH`):** Binding `CustomUserCreationForm`, `CustomAdminUserCreationForm`, `CustomUserChangeForm`, `UsernameChangeForm`, and template `maxlength` attributes to the custom `accounts.User` model keeps client-side hints, server-side `MaxLengthValidator(25)`, and database schema synchronized without duplicating validation logic.
+
+
+---
+
+## [2026-12-08] - Extract and Display Camera EXIF Metadata
+
+### 1. User Directive & Intent Reflection
+- **What the user asked:**
+  - Use Pillow's EXIF support (`Image.getexif()`) during upload to extract camera manufacturer, camera model, lens manufacturer, lens model, focal length, aperture/F-number, exposure time, ISO speed, and original capture date/time when available.
+  - Normalize rational/numeric EXIF values into readable text (`f/2.8`, `1/250 s`, `50 mm`, `ISO 400`), store only normalized values in nullable/blank model fields with a Django migration, display them in the existing photo details drawer, hide unavailable fields without showing empty labels or `None`/placeholders, exclude GPS coordinates for privacy, and ensure uploads never fail when EXIF metadata is missing, partial, unsupported, or malformed.
+
+### 2. Actions Taken (What Was Done)
+1. **Model & Migration ([app/apps/gallery/models.py](./app/apps/gallery/models.py), [app/apps/gallery/migrations/0002_photo_aperture_photo_camera_make_photo_camera_model_and_more.py](./app/apps/gallery/migrations/0002_photo_aperture_photo_camera_make_photo_camera_model_and_more.py)):**
+   - Added `camera_make`, `camera_model`, `lens_make`, `lens_model`, `focal_length`, `aperture`, `exposure_time`, and `iso_speed` (`CharField(..., blank=True, default='')`) to `Photo` alongside existing `metadata_date`, and generated/applied migration `0002`.
+2. **EXIF Extraction & Normalization ([app/apps/gallery/services/image_processor.py](./app/apps/gallery/services/image_processor.py)):**
+   - Implemented `extract_exif_metadata_from_pil()` using `img.getexif()` and `exif.get_ifd(ExifTags.IFD.Exif)` (explicitly skipping `GPSInfo`) with safe text cleaning, finite-number/zero-denominator guards, readable formatting (`f/2.8`, `1/250 s`, `50 mm`, `ISO 400`), `DateTimeOriginal > DateTimeDigitized > DateTime` capture-date priority, and per-field + outer exception isolation in `process_image_file()`.
+3. **Upload, JSON API & Details Drawer ([app/apps/gallery/views.py](./app/apps/gallery/views.py), [app/templates/gallery/partials/lightbox.html](./app/templates/gallery/partials/lightbox.html), [app/static/js/viewer.js](./app/static/js/viewer.js), [app/static/css/gallery.css](./app/static/css/gallery.css), [app/templates/base.html](./app/templates/base.html)):**
+   - Saved extracted metadata on `Photo` creation in `photo_upload`, returned normalized values (and empty string instead of `'None'` when `metadata_date` is missing) in `photo_detail_json`, added hidden-by-default metadata rows to `lightbox.html`, added `.metadata-row[hidden] { display: none; }` in `gallery.css`, updated `viewer.js` to show/hide optional metadata rows dynamically, and bumped asset cache versions in `base.html`.
+4. **Locale Catalogs & Tests ([app/locale/fi/LC_MESSAGES/django.po](./app/locale/fi/LC_MESSAGES/django.po), [app/locale/sv/LC_MESSAGES/django.po](./app/locale/sv/LC_MESSAGES/django.po), [app/apps/gallery/tests/test_uploads.py](./app/apps/gallery/tests/test_uploads.py)):**
+   - Added Finnish and Swedish translations for the new metadata labels and compiled `.mo` catalogs.
+   - Added `CameraExifMetadataTests` covering complete EXIF + GPS exclusion, partial EXIF, missing EXIF + GIF, malformed/unexpected EXIF values, and resilience when metadata extraction raises an exception.
+
+### 3. Rationale & Architecture Decisions (Why It Was Done)
+- **Privacy-First Tag Allowlist:** Reading only the specific IFD0 and Exif IFD tags needed by the UI avoids parsing or retaining `GPSInfo` location data or unneeded EXIF blobs.
+- **Fault-Isolated Extraction:** Wrapping both the overall extraction and each individual tag normalization ensures a single corrupt tag or unsupported image format cannot abort a valid upload or erase other valid EXIF fields.
+
+
+---
+
+## [2026-12-08] - Accept Camera MPO-Backed JPEG Files During Upload
+
+### 1. User Directive & Intent Reflection
+- **What the user asked:**
+  - Fix the `"Invalid JPEG content in 'DSC06837.JPG'."` error occurring when uploading straight-from-camera `.JPG` images (while re-exported/edited copies succeeded).
+
+### 2. Actions Taken (What Was Done)
+1. **Root Cause Identified:**
+   - Digital cameras (such as Sony `DSC*.JPG`) embed a Multi-Picture Format (`MPF`) APP2 preview marker inside standard `.JPG` files. Pillow detects these files via `MpoImageFile` (`detected_format == 'MPO'`), which failed the strict `detected_format != 'JPEG'` check in `process_image_file()`.
+2. **Format Validation Fix ([app/apps/gallery/services/image_processor.py](./app/apps/gallery/services/image_processor.py), [app/apps/accounts/forms.py](./app/apps/accounts/forms.py)):**
+   - Added `EXPECTED_PIL_FORMATS = {'JPEG': {'JPEG', 'MPO'}, 'PNG': {'PNG'}}` in `image_processor.py` and `EXPECTED_AVATAR_PIL_FORMATS` in `accounts/forms.py` so `.jpg`/`.jpeg` uploads accept both `'JPEG'` and `'MPO'` Pillow detections while still rejecting mismatched extensions (e.g., PNG bytes in `.jpg` or MPO/JPEG bytes in `.png`).
+3. **Regression Tests ([app/apps/gallery/tests/test_uploads.py](./app/apps/gallery/tests/test_uploads.py)):**
+   - Added `test_camera_mpo_jpeg_upload_succeeds_and_spoofed_extension_rejected` verifying full upload, EXIF extraction, preview/thumbnail generation for a camera-style `MPO` `.JPG` (`DSC06837.JPG`), and continued rejection of spoofed extensions.
+
+### 3. Rationale & Architecture Decisions (Why It Was Done)
+- **Extension-Matched Format Sets:** `MpoImageFile` subclasses `JpegImagePlugin.JpegImageFile` and represents a standard camera JPEG containing an embedded MPF preview image. Allowing `'MPO'` specifically for `.jpg`/`.jpeg` fixes straight-from-camera uploads without weakening header-vs-extension spoofing protection.
+
+
+---
+
+## [2026-12-08] - Harden Picture Upload Metadata Against Injection
+
+### 1. User Directive & Intent Reflection
+- **What the user asked:** Ensure an attacker cannot inject malicious code or similar payloads through uploaded picture metadata, if such a possibility exists.
+- **Review result:** The focused security review found no remaining concrete exploitable issue in the current worktree. The review confirmed that user-controlled metadata and tag values are rendered as text rather than HTML.
+
+### 2. Actions Taken (What Was Done)
+- Sanitized uploaded filenames by removing directory components, control characters, and bidirectional override characters and enforcing the model-safe length limit; applied the normalized name for processing, storage metadata, and download headers.
+- Normalized and length-bounded EXIF text values, kept metadata extraction allowlisted (excluding GPS), re-encoded JPEG previews/thumbnails without copying embedded EXIF, and set `X-Content-Type-Options: nosniff` on protected media and download responses.
+- Replaced the dynamic tag-chip HTML interpolation with element creation and `textContent`, and safely quoted loupe image URLs.
+- Added regression tests for hostile EXIF strings, removal of EXIF data from derived images, filename path/control/bidi handling, and safe DOM text sinks; recorded the task in `PLAN.md`.
+- Validation from `app/`: `python manage.py check` passed, the full suite passed (148 tests), and the upload/security regression modules passed (32 tests).
+
+### 3. Rationale & Architecture Decisions (Why It Was Done)
+- Preserve legitimate metadata as plain text rather than stripping markup-like characters; `textContent` prevents it from being interpreted as executable HTML.
+- Bound and normalize attacker-controlled values at ingestion, while keeping originals intact and ensuring generated derivatives do not propagate embedded metadata.
+- Continue to serve private media through authenticated ownership checks and disable MIME sniffing without changing normal image display behavior.

@@ -1,7 +1,12 @@
 from django.contrib import admin
 from django.urls import path, include, re_path
+from django.utils.translation import gettext_lazy as _
 from django.views.i18n import JavaScriptCatalog
 from gallery import views as gallery_views
+
+admin.site.site_header = _('Sane Gallery')
+admin.site.site_title = _('Sane Gallery Admin')
+admin.site.index_title = _('Sane Gallery Administration')
 
 urlpatterns = [
     path('admin/', admin.site.urls),

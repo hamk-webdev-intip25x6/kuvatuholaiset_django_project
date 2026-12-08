@@ -2,6 +2,7 @@ import importlib
 import io
 import os
 import tempfile
+from pathlib import Path
 from django.conf import settings
 from django.contrib.auth import get_user_model
 from django.core.files.uploadedfile import SimpleUploadedFile
@@ -179,3 +180,12 @@ class SecurityAuditRegressionTests(TestCase):
             resp = anon.get(url)
             self.assertEqual(resp.status_code, 200)
             self.assertContains(resp, 'name="csrfmiddlewaretoken"')
+
+    def test_metadata_and_tags_are_rendered_as_text_not_html(self):
+        viewer_script = (Path(settings.BASE_DIR) / 'static' / 'js' / 'viewer.js').read_text(
+            encoding='utf-8'
+        )
+
+        self.assertIn('valEl.textContent = normalized;', viewer_script)
+        self.assertIn('labelSpan.textContent = `#${tagName}`;', viewer_script)
+        self.assertNotIn('chip.innerHTML', viewer_script)

@@ -20,7 +20,7 @@ from .models import Folder, Photo, Tag
 from accounts.models import UserProfile
 from .forms import PhotoUploadForm, FolderForm, PhotoUpdateForm
 from .services.folder_tree import attach_recursive_photo_counts, build_folder_tree
-from .services.image_processor import process_image_file
+from .services.image_processor import process_image_file, sanitize_original_filename
 from .services.search_service import (
     FILTER_MATCH_ALL,
     apply_photo_sorting,
@@ -468,21 +468,30 @@ def photo_upload(request):
     errors = []
 
     for f in files:
+        safe_filename = sanitize_original_filename(f.name)
         try:
-            processed = process_image_file(f, f.name)
+            processed = process_image_file(f, safe_filename)
             Photo.objects.create(
                 owner=user,
                 folder=folder,
                 original_file=f,
                 preview_image=processed['preview_content'],
                 thumbnail=processed['thumb_content'],
-                original_filename=f.name,
+                original_filename=safe_filename,
                 file_format=processed['file_format'],
                 file_size=processed['file_size'],
                 width=processed['width'],
                 height=processed['height'],
                 metadata_date=processed['metadata_date'],
                 date_created=processed['date_created'],
+                camera_make=processed.get('camera_make', ''),
+                camera_model=processed.get('camera_model', ''),
+                lens_make=processed.get('lens_make', ''),
+                lens_model=processed.get('lens_model', ''),
+                focal_length=processed.get('focal_length', ''),
+                aperture=processed.get('aperture', ''),
+                exposure_time=processed.get('exposure_time', ''),
+                iso_speed=processed.get('iso_speed', ''),
             )
             uploaded_count += 1
         except Exception as e:
@@ -537,7 +546,15 @@ def photo_detail_json(request, pk):
         'date_added': photo.date_added.strftime('%Y-%m-%d %H:%M:%S'),
         'date_created': photo.date_created.strftime('%Y-%m-%d %H:%M:%S') if photo.date_created else _('Unknown'),
         'date_modified': photo.date_modified.strftime('%Y-%m-%d %H:%M:%S'),
-        'metadata_date': photo.metadata_date.strftime('%Y-%m-%d %H:%M:%S') if photo.metadata_date else _('None'),
+        'metadata_date': photo.metadata_date.strftime('%Y-%m-%d %H:%M:%S') if photo.metadata_date else '',
+        'camera_make': photo.camera_make,
+        'camera_model': photo.camera_model,
+        'lens_make': photo.lens_make,
+        'lens_model': photo.lens_model,
+        'focal_length': photo.focal_length,
+        'aperture': photo.aperture,
+        'exposure_time': photo.exposure_time,
+        'iso_speed': photo.iso_speed,
         'folder_name': photo.folder.name if photo.folder else _('Uncategorized'),
     }
     return JsonResponse(data)
@@ -567,11 +584,12 @@ def photo_update(request, pk):
     photo.save(update_fields=['description', 'date_modified'])
 
     if tags_str is not None:
-        raw_tag_names = [t.strip().lower() for t in tags_str.split(',') if t.strip()]
+        raw_tag_names = [t.strip().lower()[:100] for t in tags_str.split(',') if t.strip()]
         photo.tags.clear()
         for t_name in raw_tag_names:
-            tag_obj, _created = Tag.objects.get_or_create(owner=request.user, name=t_name)
-            photo.tags.add(tag_obj)
+            if t_name:
+                tag_obj, _created = Tag.objects.get_or_create(owner=request.user, name=t_name)
+                photo.tags.add(tag_obj)
 
     tags_list = [t.name for t in photo.tags.all()]
     return JsonResponse({
@@ -726,7 +744,10 @@ def photo_download(request, pk):
     if not storage.exists(photo.original_file.name):
         raise Http404(_("Original file not found."))
     file_handle = photo.original_file.open('rb')
-    return FileResponse(file_handle, as_attachment=True, filename=photo.original_filename)
+    safe_download_name = sanitize_original_filename(photo.original_filename)
+    response = FileResponse(file_handle, as_attachment=True, filename=safe_download_name)
+    response['X-Content-Type-Options'] = 'nosniff'
+    return response
 
 
 @login_required
@@ -762,5 +783,8 @@ def protected_media_serve(request, path):
     content_type, _encoding = mimetypes.guess_type(storage_path)
     file_handle = default_storage.open(storage_path, 'rb')
     if content_type:
-        return FileResponse(file_handle, content_type=content_type)
-    return FileResponse(file_handle)
+        response = FileResponse(file_handle, content_type=content_type)
+    else:
+        response = FileResponse(file_handle)
+    response['X-Content-Type-Options'] = 'nosniff'
+    return response

@@ -328,6 +328,7 @@ class LightboxViewer {
 
     this.revokeObjectUrl();
     this.clearStatusMessage();
+    this.clearOptionalMetadataFields();
     this.setFullResButtonState('idle');
 
     this.mainImg.src = photo.previewUrl;
@@ -434,7 +435,8 @@ class LightboxViewer {
       this.mainImg.src = objectUrl;
 
       if (this.loupeActive && this.loupeLens && this.loupeLens.classList.contains('is-visible')) {
-        this.loupeLens.style.backgroundImage = `url('${objectUrl}')`;
+        const safeUrl = String(objectUrl).replace(/"/g, '%22');
+        this.loupeLens.style.backgroundImage = `url("${safeUrl}")`;
       }
 
       this.setFullResButtonState('loaded');
@@ -713,7 +715,8 @@ class LightboxViewer {
     const bgX = -(relX * bgWidth - (lensWidth / 2));
     const bgY = -(relY * bgHeight - (lensHeight / 2));
 
-    this.loupeLens.style.backgroundImage = `url('${this.mainImg.src}')`;
+    const safeSrc = String(this.mainImg.src).replace(/"/g, '%22');
+    this.loupeLens.style.backgroundImage = `url("${safeSrc}")`;
     this.loupeLens.style.backgroundSize = `${bgWidth}px ${bgHeight}px`;
     this.loupeLens.style.backgroundPosition = `${bgX}px ${bgY}px`;
   }
@@ -810,15 +813,52 @@ class LightboxViewer {
     }
   }
 
+  setOptionalMetadataField(rowId, valId, value) {
+    const rowEl = document.getElementById(rowId);
+    const valEl = document.getElementById(valId);
+    if (!rowEl || !valEl) return;
+    const normalized = typeof value === 'string' ? value.trim() : '';
+    if (normalized) {
+      valEl.textContent = normalized;
+      rowEl.hidden = false;
+    } else {
+      valEl.textContent = '';
+      rowEl.hidden = true;
+    }
+  }
+
+  getOptionalMetadataFieldMap() {
+    return [
+      ['meta-row-metadata-date', 'meta-metadata-date', 'metadata_date'],
+      ['meta-row-camera-make', 'meta-camera-make', 'camera_make'],
+      ['meta-row-camera-model', 'meta-camera-model', 'camera_model'],
+      ['meta-row-lens-make', 'meta-lens-make', 'lens_make'],
+      ['meta-row-lens-model', 'meta-lens-model', 'lens_model'],
+      ['meta-row-focal-length', 'meta-focal-length', 'focal_length'],
+      ['meta-row-aperture', 'meta-aperture', 'aperture'],
+      ['meta-row-exposure-time', 'meta-exposure-time', 'exposure_time'],
+      ['meta-row-iso-speed', 'meta-iso-speed', 'iso_speed'],
+    ];
+  }
+
+  clearOptionalMetadataFields() {
+    this.getOptionalMetadataFieldMap().forEach(([rowId, valId]) => {
+      this.setOptionalMetadataField(rowId, valId, '');
+    });
+  }
+
   populateDrawer(data) {
     document.getElementById('meta-date-added').textContent = data.date_added || '-';
     document.getElementById('meta-date-created').textContent = data.date_created || '-';
     document.getElementById('meta-date-modified').textContent = data.date_modified || '-';
-    document.getElementById('meta-metadata-date').textContent = data.metadata_date || viewerGettext('None');
     document.getElementById('meta-format').textContent = data.file_format || '-';
     document.getElementById('meta-dimensions').textContent = data.dimensions_formatted || '-';
     document.getElementById('meta-size').textContent = data.file_size_formatted || '-';
     document.getElementById('meta-folder').textContent = data.folder_name || '-';
+
+    this.getOptionalMetadataFieldMap().forEach(([rowId, valId, key]) => {
+      this.setOptionalMetadataField(rowId, valId, data ? data[key] : '');
+    });
 
     if (this.descInput) this.descInput.value = data.description || '';
 
@@ -831,13 +871,22 @@ class LightboxViewer {
     tags.forEach(tagName => {
       const chip = document.createElement('div');
       chip.className = 'tag-chip';
-      chip.innerHTML = `
-        <span>#${tagName}</span>
-        <button type="button" class="tag-remove-btn" data-tag="${tagName}" title="${viewerGettext('Remove tag')}">×</button>
-      `;
-      chip.querySelector('.tag-remove-btn').addEventListener('click', () => {
+
+      const labelSpan = document.createElement('span');
+      labelSpan.textContent = `#${tagName}`;
+
+      const removeBtn = document.createElement('button');
+      removeBtn.type = 'button';
+      removeBtn.className = 'tag-remove-btn';
+      removeBtn.dataset.tag = tagName;
+      removeBtn.title = viewerGettext('Remove tag');
+      removeBtn.textContent = '×';
+      removeBtn.addEventListener('click', () => {
         this.removeTag(tagName);
       });
+
+      chip.appendChild(labelSpan);
+      chip.appendChild(removeBtn);
       this.tagsContainer.appendChild(chip);
     });
   }

@@ -125,7 +125,7 @@
                      id="{{ username_form.username.id_for_label }}"
                      value="{{ username_form.username.value|default:'' }}"
                      class="form-input"
-                     maxlength="150"
+                     maxlength="{{ username_form.username.field.max_length|default:25 }}"
                      autocomplete="username"
                      {% if username_form.username.errors %}aria-invalid="true"{% endif %}
                      required>

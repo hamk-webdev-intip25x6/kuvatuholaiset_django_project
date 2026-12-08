@@ -2193,6 +2193,10 @@ body.scrollable-page {
   gap: 2px;
 }
 
+.metadata-row[hidden] {
+  display: none;
+}
+
 .metadata-key {
   font-size: 10px;
   font-weight: 700;

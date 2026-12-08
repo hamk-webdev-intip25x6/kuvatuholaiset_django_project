@@ -42,6 +42,9 @@ msgstr "KAIKKI"
 msgid "ALL MEDIA"
 msgstr "KAIKKI MEDIA"
 
+msgid "APERTURE"
+msgstr "AUKKO"
+
 msgid "ASCENDING"
 msgstr "NOUSEVA"
 
@@ -122,6 +125,12 @@ msgstr "NYKYINEN"
 
 msgid "CURRENT PASSWORD"
 msgstr "NYKYINEN SALASANA"
+
+msgid "CAMERA MAKE"
+msgstr "KAMERAN VALMISTAJA"
+
+msgid "CAMERA MODEL"
+msgstr "KAMERAN MALLI"
 
 msgid "Circular folder ancestry is not allowed."
 msgstr "Kehämäinen kansiorakenne ei ole sallittu."
@@ -233,6 +242,12 @@ msgstr "KOHDE:"
 
 msgid "DIMENSIONS"
 msgstr "MITAT"
+
+msgid "EXPOSURE TIME"
+msgstr "VALOTUSAIKA"
+
+msgid "FOCAL LENGTH"
+msgstr "POLTTOVÄLI"
 
 msgid "Dark"
 msgstr "Tumma"
@@ -360,6 +375,9 @@ msgstr "Ymmärrän, että tämä poistaa pysyvästi tilini ja kaiken lähetetyn 
 msgid "IN %(parent_name)s"
 msgstr "KANSIOSSA %(parent_name)s"
 
+msgid "ISO"
+msgstr "ISO"
+
 msgid "Image Browser"
 msgstr "Kuvaselain"
 
@@ -407,6 +425,12 @@ msgstr "KIRJAUDU ULOS"
 
 msgid "LOUPE"
 msgstr "SUURENNUSLASI"
+
+msgid "LENS MAKE"
+msgstr "OBJEKTIIVIN VALMISTAJA"
+
+msgid "LENS MODEL"
+msgstr "OBJEKTIIVIN MALLI"
 
 msgid "Language"
 msgstr "Kieli"
@@ -627,8 +651,8 @@ msgstr "Poista suosikeista"
 msgid "Rename"
 msgstr "Nimeä uudelleen"
 
-msgid "Required. 150 characters or fewer. Letters, digits and @/./+/-/_ only."
-msgstr "Pakollinen. Enintään 150 merkkiä. Vain kirjaimet, numerot ja @/./+/-/_-merkit."
+msgid "Required. 25 characters or fewer. Letters, digits and @/./+/-/_ only."
+msgstr "Pakollinen. Enintään 25 merkkiä. Vain kirjaimet, numerot ja @/./+/-/_-merkit."
 
 msgid "Reset View & Transforms"
 msgstr "Nollaa näkymä ja muunnokset"
@@ -671,6 +695,12 @@ msgstr "VAIHDA TEEMA"
 
 msgid "Sane Gallery"
 msgstr "Sane Gallery"
+
+msgid "Sane Gallery Admin"
+msgstr "Sane Gallery -ylläpito"
+
+msgid "Sane Gallery Administration"
+msgstr "Sane Galleryn hallinta"
 
 msgid "Search"
 msgstr "Hae"

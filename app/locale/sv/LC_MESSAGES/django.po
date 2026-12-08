@@ -42,6 +42,9 @@ msgstr "ALLA"
 msgid "ALL MEDIA"
 msgstr "ALL MEDIA"
 
+msgid "APERTURE"
+msgstr "BLÄNDARE"
+
 msgid "ASCENDING"
 msgstr "STIGANDE"
 
@@ -122,6 +125,12 @@ msgstr "AKTUELL"
 
 msgid "CURRENT PASSWORD"
 msgstr "NUVARANDE LÖSENORD"
+
+msgid "CAMERA MAKE"
+msgstr "KAMERATILLVERKARE"
+
+msgid "CAMERA MODEL"
+msgstr "KAMERAMODELL"
 
 msgid "Circular folder ancestry is not allowed."
 msgstr "Cirkulär mapphierarki är inte tillåten."
@@ -233,6 +242,12 @@ msgstr "MÅL:"
 
 msgid "DIMENSIONS"
 msgstr "DIMENSIONER"
+
+msgid "EXPOSURE TIME"
+msgstr "EXPONERINGSTID"
+
+msgid "FOCAL LENGTH"
+msgstr "BRÄNNVIDD"
 
 msgid "Dark"
 msgstr "Mörkt"
@@ -360,6 +375,9 @@ msgstr "Jag förstår att detta permanent raderar mitt konto och all uppladdad m
 msgid "IN %(parent_name)s"
 msgstr "I %(parent_name)s"
 
+msgid "ISO"
+msgstr "ISO"
+
 msgid "Image Browser"
 msgstr "Bildbläddrare"
 
@@ -407,6 +425,12 @@ msgstr "LOGGA UT"
 
 msgid "LOUPE"
 msgstr "LUPP"
+
+msgid "LENS MAKE"
+msgstr "OBJEKTIVTILLVERKARE"
+
+msgid "LENS MODEL"
+msgstr "OBJEKTIVMODELL"
 
 msgid "Language"
 msgstr "Språk"
@@ -627,8 +651,8 @@ msgstr "Ta bort från favoriter"
 msgid "Rename"
 msgstr "Byt namn"
 
-msgid "Required. 150 characters or fewer. Letters, digits and @/./+/-/_ only."
-msgstr "Obligatoriskt. Högst 150 tecken. Endast bokstäver, siffror och @/./+/-/_."
+msgid "Required. 25 characters or fewer. Letters, digits and @/./+/-/_ only."
+msgstr "Obligatoriskt. Högst 25 tecken. Endast bokstäver, siffror och @/./+/-/_."
 
 msgid "Reset View & Transforms"
 msgstr "Återställ vy och omvandlingar"
@@ -671,6 +695,12 @@ msgstr "BYT TEMA"
 
 msgid "Sane Gallery"
 msgstr "Sane Gallery"
+
+msgid "Sane Gallery Admin"
+msgstr "Sane Gallery Admin"
+
+msgid "Sane Gallery Administration"
+msgstr "Sane Gallery Administration"
 
 msgid "Search"
 msgstr "Sök"
