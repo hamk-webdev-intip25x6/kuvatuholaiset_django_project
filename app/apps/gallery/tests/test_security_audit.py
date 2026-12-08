@@ -6,7 +6,9 @@ from pathlib import Path
 from django.conf import settings
 from django.contrib.auth import get_user_model
 from django.core.files.uploadedfile import SimpleUploadedFile
-from django.test import Client, TestCase, override_settings
+from django.http import HttpResponse
+from django.middleware.security import SecurityMiddleware
+from django.test import Client, RequestFactory, TestCase, override_settings
 from django.urls import reverse
 from PIL import Image
 
@@ -37,6 +39,10 @@ class SecurityAuditRegressionTests(TestCase):
             os.environ['ALLOWED_HOSTS'] = 'gallery.example.com'
             prod = importlib.import_module('config.settings.production')
             importlib.reload(prod)
+            self.assertEqual(
+                prod.SECURE_PROXY_SSL_HEADER,
+                ('HTTP_X_FORWARDED_PROTO', 'https'),
+            )
             self.assertTrue(prod.SESSION_COOKIE_HTTPONLY)
             self.assertFalse(prod.CSRF_COOKIE_HTTPONLY)
             self.assertTrue(prod.SESSION_COOKIE_SECURE)
@@ -71,6 +77,18 @@ class SecurityAuditRegressionTests(TestCase):
             resp = auth.get(url)
             self.assertEqual(resp.status_code, 200)
             self.assertEqual(resp.get('X-Frame-Options'), 'DENY')
+
+    def test_https_redirect_respects_azure_forwarded_protocol(self):
+        request = RequestFactory().get('/', HTTP_X_FORWARDED_PROTO='https')
+        middleware = SecurityMiddleware(lambda _request: HttpResponse('ok'))
+
+        with override_settings(
+            SECURE_SSL_REDIRECT=True,
+            SECURE_PROXY_SSL_HEADER=('HTTP_X_FORWARDED_PROTO', 'https'),
+        ):
+            response = middleware(request)
+
+        self.assertEqual(response.status_code, 200)
 
     def test_session_cookie_is_httponly_and_csrf_cookie_issued(self):
         client = Client()

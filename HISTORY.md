@@ -1356,3 +1356,21 @@ This log provides a human-readable, chronological record of all changes, directi
 - Preserve legitimate metadata as plain text rather than stripping markup-like characters; `textContent` prevents it from being interpreted as executable HTML.
 - Bound and normalize attacker-controlled values at ingestion, while keeping originals intact and ensuring generated derivatives do not propagate embedded metadata.
 - Continue to serve private media through authenticated ownership checks and disable MIME sniffing without changing normal image display behavior.
+
+
+---
+
+## [2026-12-08] - Fix HTTPS Redirect Loop Behind Azure Proxy
+
+### 1. User Directive & Intent Reflection
+- **What the user asked:** Diagnose and resolve the browser's "site redirected you too many times" error after the Azure app began starting.
+- **Cause:** Production settings enabled `SECURE_SSL_REDIRECT` but did not tell Django to use the original scheme forwarded by Azure's TLS-terminating proxy.
+
+### 2. Actions Taken (What Was Done)
+- Set `SECURE_PROXY_SSL_HEADER = ('HTTP_X_FORWARDED_PROTO', 'https')` in `app/config/settings/production.py` while retaining `SECURE_SSL_REDIRECT`.
+- Added a production-settings regression assertion in `app/apps/gallery/tests/test_security_audit.py`.
+- Updated the Azure dependency regression test to verify the root requirements file includes `requirements/production.txt`, matching the production deployment configuration.
+- Added Phase 19 to `PLAN.md`. `python manage.py check` passed and the full test suite passed (150 tests) from `app/`.
+
+### 3. Rationale & Architecture Decisions (Why It Was Done)
+- Azure terminates client HTTPS at its front end and forwards the request to the app. Django otherwise sees the internal HTTP hop and repeatedly redirects; the forwarded-protocol setting lets Django identify the original HTTPS request without turning off HTTPS redirects or secure cookies.

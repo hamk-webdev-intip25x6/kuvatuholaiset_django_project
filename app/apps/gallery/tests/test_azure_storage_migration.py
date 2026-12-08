@@ -62,8 +62,7 @@ class AzureStorageConfigAndDependenciesTests(TestCase):
         root_reqs = (repo_root / 'requirements.txt').read_text(encoding='utf-8')
         prod_reqs = (repo_root / 'requirements' / 'production.txt').read_text(encoding='utf-8')
 
-        self.assertIn('django-storages', root_reqs)
-        self.assertIn('azure-storage-blob', root_reqs)
+        self.assertIn('-r requirements/production.txt', root_reqs)
         self.assertIn('django-storages', prod_reqs)
         self.assertIn('azure-storage-blob', prod_reqs)
 
