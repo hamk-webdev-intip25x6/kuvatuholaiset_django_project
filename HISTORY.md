@@ -1374,3 +1374,18 @@ This log provides a human-readable, chronological record of all changes, directi
 
 ### 3. Rationale & Architecture Decisions (Why It Was Done)
 - Azure terminates client HTTPS at its front end and forwards the request to the app. Django otherwise sees the internal HTTP hop and repeatedly redirects; the forwarded-protocol setting lets Django identify the original HTTPS request without turning off HTTPS redirects or secure cookies.
+
+---
+
+## [2026-12-08] - Serve Static Files Locally on Azure App Service
+
+### 1. User Directive & Intent Reflection
+- **What the user asked:** Keep static files on the same App Service instance as the Django site instead of storing them in Azure Blob Storage.
+
+### 2. Actions Taken (What Was Done)
+- Kept production `STORAGES["staticfiles"]` on Django's local `StaticFilesStorage` and added WhiteNoise middleware immediately after `SecurityMiddleware`; a runtime smoke test confirmed WhiteNoise serves a file from local `STATIC_ROOT`.
+- Added `whitenoise` to `requirements/production.txt` and regression assertions for local `STATIC_ROOT`, static storage, middleware order, and the production dependency.
+- Updated Phase 20 and the progress log in `PLAN.md`. `python app/manage.py check` and the production-settings check passed; `python app/manage.py test gallery.tests` passed all 127 tests; `git diff --check` passed.
+
+### 3. Rationale & Architecture Decisions (Why It Was Done)
+- Static assets are collected to the app's local `STATIC_ROOT` and served by the application process through WhiteNoise. The default Azure storage backend remains Blob Storage for user media only, preserving existing private-media behavior.

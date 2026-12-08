@@ -65,6 +65,7 @@ class AzureStorageConfigAndDependenciesTests(TestCase):
         self.assertIn('-r requirements/production.txt', root_reqs)
         self.assertIn('django-storages', prod_reqs)
         self.assertIn('azure-storage-blob', prod_reqs)
+        self.assertIn('whitenoise', prod_reqs.lower())
 
     def test_production_settings_configure_azure_storage_with_placeholders_and_no_media_root(self):
         env_keys = [
@@ -96,6 +97,15 @@ class AzureStorageConfigAndDependenciesTests(TestCase):
             self.assertEqual(
                 prod.STORAGES['default']['BACKEND'],
                 'storages.backends.azure_storage.AzureStorage',
+            )
+            self.assertEqual(
+                prod.STORAGES['staticfiles']['BACKEND'],
+                'django.contrib.staticfiles.storage.StaticFilesStorage',
+            )
+            self.assertEqual(prod.STATIC_ROOT, prod.BASE_DIR / 'staticfiles')
+            self.assertEqual(
+                prod.MIDDLEWARE[1],
+                'whitenoise.middleware.WhiteNoiseMiddleware',
             )
             self.assertEqual(prod.AZURE_ACCOUNT_NAME, 'REPLACE_WITH_STORAGE_ACCOUNT_NAME')
             self.assertEqual(prod.AZURE_CONTAINER, 'REPLACE_WITH_CONTAINER_NAME')

@@ -3,6 +3,13 @@ from .base import *
 
 DEBUG = False
 
+# Serve collected static files from this App Service instance.
+MIDDLEWARE = [
+    *MIDDLEWARE[:1],
+    'whitenoise.middleware.WhiteNoiseMiddleware',
+    *MIDDLEWARE[1:],
+]
+
 # ==============================================================================
 # Azure Key Vault Readiness
 # ==============================================================================

@@ -156,7 +156,13 @@ Build and verify **Sane Gallery**, a responsive, secure Django web application f
 - [x] Configure Django to recognize Azure's forwarded HTTPS scheme while retaining secure redirects.
 - [x] Add a regression assertion for the production proxy setting.
 
+## Phase 20: Serve Static Assets Locally on Azure App Service
+- [x] Keep production staticfiles storage on the App Service filesystem, separate from Blob-backed user media.
+- [x] Add WhiteNoise middleware and its production dependency to serve collected static files.
+- [x] Add regression coverage for local static storage, middleware order, and the production dependency.
+
 ## Decision & Progress Log
+- **Azure Local Static Files:** Keep `STORAGES["staticfiles"]` on local `STATIC_ROOT` and serve collected assets through WhiteNoise in production. Azure Blob Storage remains configured only for user-uploaded media; run `collectstatic` as part of deployment so each App Service instance has the assets locally.
 - **Azure HTTPS Proxy Awareness:** Configure `SECURE_PROXY_SSL_HEADER` for Azure's `X-Forwarded-Proto` so Django recognizes requests originally received over HTTPS and does not redirect them repeatedly.
 - **Image Metadata Injection Hardening:** Limit EXIF values to expected text/numeric fields, strip control and bidirectional override characters from user-controlled text, sanitize filenames used for display/download, re-encode JPEG previews/thumbnails without carrying original metadata, and use DOM `textContent` for metadata and tag display. Added regression tests for hostile EXIF strings, derivative metadata stripping, and filename path/control/bidi handling.
 - **Azure Blob Storage Migration & Key Vault Readiness:** Configured Django 5.x `STORAGES["default"]` with `storages.backends.azure_storage.AzureStorage` in `production.py` (`MEDIA_ROOT = None`) and optional `USE_AZURE_STORAGE` in `development.py`. Preserved the exact `users/<user_id>/<subfolder>/YYYY/MM/<uuid><ext>` key hierarchy and `.url` rendering in templates/JSON without touching template markup or JS. Eliminated all `.path`, `os.path.isfile`, `os.remove`, and `open(local_path)` media dependencies across `storage_service.py`, `gallery/models.py`, and `gallery/views.py` in favor of `default_storage` / `field.storage` (`exists`, `open`, `delete`), added `django-storages` + `azure-storage-blob` to `requirements.txt`, and documented placeholder Azure Portal settings and Azure Key Vault secret names.
