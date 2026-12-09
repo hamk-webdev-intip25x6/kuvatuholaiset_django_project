@@ -1389,3 +1389,34 @@ This log provides a human-readable, chronological record of all changes, directi
 
 ### 3. Rationale & Architecture Decisions (Why It Was Done)
 - Static assets are collected to the app's local `STATIC_ROOT` and served by the application process through WhiteNoise. The default Azure storage backend remains Blob Storage for user media only, preserving existing private-media behavior.
+
+---
+
+## [2026-12-09] - Fix Full-Resolution Azure Blob Image Loading
+
+### 1. User Directive & Intent Reflection
+- **What the user asked:** Diagnose why the full-resolution viewer action cannot load/render an original image even though originals and derived images exist in Azure Blob Storage.
+
+### 2. Actions Taken (What Was Done)
+- Replaced the full-resolution JavaScript cross-origin `fetch()`/Blob/object-URL flow with direct loading through the lightbox image element, while retaining the existing Azure URL and avoiding a Blob CORS dependency for image display.
+- Kept the preview visible until original load succeeds; restore it and show the localized generic load error on failure. Cancel pending image event handlers on photo changes and viewer close.
+- Bumped the `viewer.js` asset query version in `base.html` so browsers request the deployed fix instead of a cached script.
+- Added a regression assertion in `test_security_audit.py` and recorded Phase 21 in `PLAN.md`. `node --check app/static/js/viewer.js` passed, and the targeted Django tests passed (9 tests); `git diff --check` passed.
+
+### 3. Rationale & Architecture Decisions (Why It Was Done)
+- Browser `fetch()` requires CORS permission for cross-origin Blob URLs, whereas rendering an image through an `<img>` element does not require CORS unless the image is read through canvas/pixel APIs. The viewer only displays the original, so direct image loading is simpler and avoids additional Azure CORS configuration.
+
+---
+
+## [2026-12-09] - Compile Translation Catalogs in Deployment Builds
+
+### 1. User Directive & Intent Reflection
+- **What the user asked:** Diagnose why application translations work locally but are mostly missing on Azure and another user's computer, with only the password label translated.
+
+### 2. Actions Taken (What Was Done)
+- Confirmed `.po` files are tracked but generated `.mo` files are ignored by `.gitignore`; Django requires `.mo` catalogs at runtime. Django's own built-in translations explain why a standard label such as “Password” can still be translated when the application's catalogs are absent.
+- Added `python app/compile_locales.py` to GitHub Actions before localization tests and documented adding it before `migrate` and `collectstatic` in Azure's `POST_BUILD_COMMAND`.
+- Added Phase 22 and its deployment decision to `PLAN.md`. `python app/compile_locales.py` generated both languages' Django and JavaScript catalogs, all 8 `gallery.tests.test_i18n` tests passed, and `git diff --check` passed.
+
+### 3. Rationale & Architecture Decisions (Why It Was Done)
+- Keep editable `.po` sources in version control and generate binary `.mo` catalogs during builds, rather than committing generated binaries. This ensures application template and JavaScript translations exist in the deployed artifact while using the project's existing pure-Python compiler, without adding a gettext system dependency.

@@ -64,7 +64,7 @@ class LightboxViewer {
     this.startX = 0;
     this.startY = 0;
     this.fullResState = 'idle';
-    this.activeObjectUrl = null;
+    this.pendingFullResolutionLoad = null;
     this.detailPromise = null;
     this.loupeActive = false;
     this.loupeListeners = null;
@@ -220,7 +220,7 @@ class LightboxViewer {
     this.closeLoupe();
     this.modal.classList.remove('active');
     this.toggleDrawer(false);
-    this.revokeObjectUrl();
+    this.cancelPendingFullResolutionLoad();
     this.setFullResButtonState('idle');
     this.clearStatusMessage();
     this.isPanning = false;
@@ -272,11 +272,11 @@ class LightboxViewer {
     this.loadImage(this.currentPhoto);
   }
 
-  revokeObjectUrl() {
-    if (this.activeObjectUrl) {
-      URL.revokeObjectURL(this.activeObjectUrl);
-      this.activeObjectUrl = null;
-    }
+  cancelPendingFullResolutionLoad() {
+    if (!this.pendingFullResolutionLoad || !this.mainImg) return;
+    this.mainImg.removeEventListener('load', this.pendingFullResolutionLoad.onLoad);
+    this.mainImg.removeEventListener('error', this.pendingFullResolutionLoad.onError);
+    this.pendingFullResolutionLoad = null;
   }
 
   clearStatusMessage() {
@@ -319,6 +319,7 @@ class LightboxViewer {
   loadImage(photo) {
     if (!photo) return;
     this.closeLoupe();
+    this.cancelPendingFullResolutionLoad();
     const requestedPhotoId = photo.id;
     if (this.filenameLabel) this.filenameLabel.textContent = photo.filename;
 
@@ -326,7 +327,6 @@ class LightboxViewer {
       this.downloadBtn.href = `/gallery/photo/${photo.id}/download/`;
     }
 
-    this.revokeObjectUrl();
     this.clearStatusMessage();
     this.clearOptionalMetadataFields();
     this.setFullResButtonState('idle');
@@ -404,42 +404,38 @@ class LightboxViewer {
         return;
       }
 
-      const response = await fetch(originalUrl, { credentials: 'same-origin' });
-      if (!response.ok) {
-        throw new Error(viewerInterpolate(viewerGettext('Unable to load full-resolution image (HTTP %(status)s).'), { status: response.status }));
-      }
+      const expectedUrl = new URL(originalUrl, document.baseURI).href;
+      const onLoad = () => {
+        this.cancelPendingFullResolutionLoad();
+        if (
+          !this.currentPhoto ||
+          this.currentPhoto.id !== requestedPhotoId ||
+          !this.modal.classList.contains('active') ||
+          this.mainImg.src !== expectedUrl
+        ) {
+          return;
+        }
+        this.setFullResButtonState('loaded');
+      };
+      const onError = () => {
+        this.cancelPendingFullResolutionLoad();
+        if (
+          !this.currentPhoto ||
+          this.currentPhoto.id !== requestedPhotoId ||
+          !this.modal.classList.contains('active') ||
+          this.mainImg.src !== expectedUrl
+        ) {
+          return;
+        }
+        this.mainImg.src = this.currentPhoto.previewUrl;
+        this.setFullResButtonState('error');
+        this.showStatusError(viewerGettext('Failed to load full-resolution image.'));
+      };
 
-      const blob = await response.blob();
-      if (!this.currentPhoto || this.currentPhoto.id !== requestedPhotoId || !this.modal.classList.contains('active')) {
-        return;
-      }
-
-      const objectUrl = URL.createObjectURL(blob);
-      await new Promise((resolve, reject) => {
-        const decoder = new Image();
-        decoder.onload = () => resolve();
-        decoder.onerror = () => reject(new Error(viewerGettext('The original image could not be decoded by the browser.')));
-        decoder.src = objectUrl;
-      }).catch(err => {
-        URL.revokeObjectURL(objectUrl);
-        throw err;
-      });
-
-      if (!this.currentPhoto || this.currentPhoto.id !== requestedPhotoId || !this.modal.classList.contains('active')) {
-        URL.revokeObjectURL(objectUrl);
-        return;
-      }
-
-      this.revokeObjectUrl();
-      this.activeObjectUrl = objectUrl;
-      this.mainImg.src = objectUrl;
-
-      if (this.loupeActive && this.loupeLens && this.loupeLens.classList.contains('is-visible')) {
-        const safeUrl = String(objectUrl).replace(/"/g, '%22');
-        this.loupeLens.style.backgroundImage = `url("${safeUrl}")`;
-      }
-
-      this.setFullResButtonState('loaded');
+      this.pendingFullResolutionLoad = { onLoad, onError };
+      this.mainImg.addEventListener('load', onLoad);
+      this.mainImg.addEventListener('error', onError);
+      this.mainImg.src = expectedUrl;
     } catch (err) {
       if (!this.currentPhoto || this.currentPhoto.id !== requestedPhotoId) {
         return;

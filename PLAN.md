@@ -161,7 +161,18 @@ Build and verify **Sane Gallery**, a responsive, secure Django web application f
 - [x] Add WhiteNoise middleware and its production dependency to serve collected static files.
 - [x] Add regression coverage for local static storage, middleware order, and the production dependency.
 
+## Phase 21: Load Full-Resolution Originals from Azure Blob
+- [x] Load original image URLs through the viewer's image element instead of cross-origin `fetch()`, avoiding unnecessary Blob CORS requirements.
+- [x] Preserve the preview and show an error if the original image fails to load; cancel pending handlers when changing or closing photos.
+- [x] Add regression coverage for the full-resolution image-loading path.
+
+## Phase 22: Compile Translation Catalogs During Deployment
+- [x] Compile ignored `.mo` catalogs during CI before Django's localization tests.
+- [x] Document the locale compiler in Azure Oryx's `POST_BUILD_COMMAND` so deployed template and JavaScript translations are available.
+
 ## Decision & Progress Log
+- **Deployment Translation Catalogs:** Keep `.po` files as tracked locale sources and generate ignored `.mo` runtime catalogs with `app/compile_locales.py`. Run the compiler as part of CI and Azure Oryx post-build; Django can still translate core strings such as “Password” from its own catalogs even if app catalogs are absent.
+- **Full-Resolution Azure Images:** Load full-resolution originals by changing the lightbox image element's `src`, rather than calling JavaScript `fetch()` and converting a response Blob to an object URL. Cross-origin image display does not require CORS, while `fetch()` does; keep the preview if the original fails and cancel pending load handlers on photo changes/close.
 - **Azure Local Static Files:** Keep `STORAGES["staticfiles"]` on local `STATIC_ROOT` and serve collected assets through WhiteNoise in production. Azure Blob Storage remains configured only for user-uploaded media; run `collectstatic` as part of deployment so each App Service instance has the assets locally.
 - **Azure HTTPS Proxy Awareness:** Configure `SECURE_PROXY_SSL_HEADER` for Azure's `X-Forwarded-Proto` so Django recognizes requests originally received over HTTPS and does not redirect them repeatedly.
 - **Image Metadata Injection Hardening:** Limit EXIF values to expected text/numeric fields, strip control and bidirectional override characters from user-controlled text, sanitize filenames used for display/download, re-encode JPEG previews/thumbnails without carrying original metadata, and use DOM `textContent` for metadata and tag display. Added regression tests for hostile EXIF strings, derivative metadata stripping, and filename path/control/bidi handling.

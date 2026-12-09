@@ -167,6 +167,13 @@ python manage.py runserver 127.0.0.1:8000
 ```
 Visit `http://127.0.0.1:8000/` in your browser.
 
+### 6. Azure App Service Translation Catalogs
+The Finnish and Swedish `.po` source catalogs are compiled into `.mo` files during builds. For Azure App Service Oryx, include the compiler in the `POST_BUILD_COMMAND` App Setting before migrations and static collection:
+```bash
+python app/compile_locales.py && DJANGO_SETTINGS_MODULE=config.settings.production python app/manage.py migrate --noinput && DJANGO_SETTINGS_MODULE=config.settings.production python app/manage.py collectstatic --noinput
+```
+Keep `SCM_DO_BUILD_DURING_DEPLOYMENT=true` enabled so Oryx runs the post-build command on deployment. The compiled `.mo` files are generated artifacts and are intentionally not committed.
+
 ---
 
 ## Running Automated Tests

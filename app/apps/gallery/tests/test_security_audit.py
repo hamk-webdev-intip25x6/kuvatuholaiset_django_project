@@ -207,3 +207,13 @@ class SecurityAuditRegressionTests(TestCase):
         self.assertIn('valEl.textContent = normalized;', viewer_script)
         self.assertIn('labelSpan.textContent = `#${tagName}`;', viewer_script)
         self.assertNotIn('chip.innerHTML', viewer_script)
+
+    def test_full_resolution_load_uses_image_element_for_cross_origin_storage_urls(self):
+        viewer_script = (Path(settings.BASE_DIR) / 'static' / 'js' / 'viewer.js').read_text(
+            encoding='utf-8'
+        )
+
+        self.assertIn('this.mainImg.src = expectedUrl;', viewer_script)
+        self.assertIn("this.mainImg.addEventListener('error', onError);", viewer_script)
+        self.assertIn("this.mainImg.src = this.currentPhoto.previewUrl;", viewer_script)
+        self.assertNotIn('fetch(originalUrl', viewer_script)
