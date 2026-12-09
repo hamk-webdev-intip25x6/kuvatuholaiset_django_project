@@ -144,6 +144,15 @@ msgstr "Anna kelvollinen kansion nimi."
 msgid "Please select at least one image file to upload."
 msgstr "Valitse vähintään yksi lähetettävä kuvatiedosto."
 
+msgid "You can upload at most %(max_files)s files at once."
+msgstr "Voit ladata kerralla enintään %(max_files)s tiedostoa."
+
+msgid "%(filename)s exceeds the per-image upload limit of %(max_size)s MB."
+msgstr "%(filename)s ylittää kuvan latausrajan %(max_size)s Mt."
+
+msgid "The total size of files in one upload cannot exceed %(max_size)s MB."
+msgstr "Yhden latauksen tiedostojen yhteiskoko voi olla enintään %(max_size)s Mt."
+
 msgid "Proceed with recursive deletion?"
 msgstr "Jatketaanko rekursiivisella poistolla?"
 

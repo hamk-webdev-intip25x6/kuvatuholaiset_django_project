@@ -6,9 +6,16 @@ from django.test import TestCase, Client, override_settings
 from django.contrib.auth import get_user_model
 from django.urls import reverse
 from django.core.files.uploadedfile import SimpleUploadedFile
+from django.utils.datastructures import MultiValueDict
 from PIL import Image
 import numpy as np
 
+from gallery.forms import (
+    MAX_UPLOAD_FILE_COUNT,
+    MAX_UPLOAD_FILE_SIZE_BYTES,
+    MAX_UPLOAD_TOTAL_SIZE_BYTES,
+    PhotoUploadForm,
+)
 from gallery.models import Folder, Photo
 from gallery.services.image_processor import process_image_file, sanitize_original_filename
 
@@ -265,6 +272,80 @@ class UploadValidationAndAuthTests(TestCase):
         self.assertContains(resp, 'class="form-error-banner"')
         self.assertContains(resp, 'id="upload-file-input"')
         self.assertContains(resp, 'class="sr-only-file-input"')
+        self.assertContains(resp, 'data-max-files="30"')
+        self.assertContains(resp, 'data-max-file-size="52428800"')
+        self.assertContains(resp, 'data-max-total-size="314572800"')
+        self.assertContains(resp, '300 MB total per upload')
+
+    def _make_sized_upload(self, name, size):
+        uploaded_file = SimpleUploadedFile(name, b'x', content_type='image/jpeg')
+        uploaded_file.size = size
+        return uploaded_file
+
+    def _upload_form(self, files):
+        return PhotoUploadForm(
+            data={'folder': self.folder.id},
+            files=MultiValueDict({'files': files}),
+            user=self.user,
+        )
+
+    def test_upload_endpoint_rejects_more_than_30_files(self):
+        files = [
+            SimpleUploadedFile(f'image-{index}.jpg', b'x', content_type='image/jpeg')
+            for index in range(MAX_UPLOAD_FILE_COUNT + 1)
+        ]
+        response = self.client.post(
+            self.upload_url,
+            {'files': files, 'folder': self.folder.id},
+            HTTP_X_REQUESTED_WITH='XMLHttpRequest',
+        )
+
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(
+            response.json()['error'],
+            'You can upload at most 30 files at once.',
+        )
+        self.assertFalse(Photo.objects.filter(owner=self.user).exists())
+
+    def test_upload_form_rejects_file_over_50_mib(self):
+        form = self._upload_form([
+            self._make_sized_upload(
+                'large.jpg',
+                MAX_UPLOAD_FILE_SIZE_BYTES + 1,
+            ),
+        ])
+
+        self.assertFalse(form.is_valid())
+        self.assertIn('large.jpg exceeds the per-image upload limit of 50 MB.', form.errors['files'][0])
+
+    def test_upload_form_rejects_total_over_300_mib(self):
+        form = self._upload_form([
+            self._make_sized_upload(f'image-{index}.jpg', 43 * 1024 * 1024)
+            for index in range(7)
+        ])
+
+        self.assertFalse(form.is_valid())
+        self.assertEqual(
+            form.errors['files'][0],
+            'The total size of files in one upload cannot exceed 300 MB.',
+        )
+
+    def test_upload_form_accepts_exact_limits(self):
+        count_limit_form = self._upload_form([
+            self._make_sized_upload(f'image-{index}.jpg', 1)
+            for index in range(MAX_UPLOAD_FILE_COUNT)
+        ])
+        self.assertTrue(count_limit_form.is_valid(), count_limit_form.errors)
+
+        size_limit_form = self._upload_form([
+            self._make_sized_upload(f'image-{index}.jpg', MAX_UPLOAD_FILE_SIZE_BYTES)
+            for index in range(6)
+        ])
+        self.assertEqual(
+            sum(uploaded_file.size for uploaded_file in size_limit_form.files.getlist('files')),
+            MAX_UPLOAD_TOTAL_SIZE_BYTES,
+        )
+        self.assertTrue(size_limit_form.is_valid(), size_limit_form.errors)
 
     def test_empty_normal_form_submission_redirects_with_html_message_not_raw_json(self):
         # Standard browser multipart/form-data POST without files

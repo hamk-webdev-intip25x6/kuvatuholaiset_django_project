@@ -528,6 +528,18 @@ msgstr "Seuraava kuva (oikea nuoli)"
 msgid "No files provided for upload."
 msgstr "Lähetettäviä tiedostoja ei annettu."
 
+msgid "You can upload at most %(max_files)s files at once."
+msgstr "Voit ladata kerralla enintään %(max_files)s tiedostoa."
+
+msgid "%(filename)s exceeds the per-image upload limit of %(max_size)s MB."
+msgstr "%(filename)s ylittää kuvan latausrajan %(max_size)s Mt."
+
+msgid "The total size of files in one upload cannot exceed %(max_size)s MB."
+msgstr "Yhden latauksen tiedostojen yhteiskoko voi olla enintään %(max_size)s Mt."
+
+msgid "Maximum %(max_files)s files per upload; each image up to %(max_file_size)s MB; %(max_total_size)s MB total per upload."
+msgstr "Enintään %(max_files)s tiedostoa latausta kohden; kuva enintään %(max_file_size)s Mt; yhteensä %(max_total_size)s Mt latausta kohden."
+
 msgid "No folders available. Create a folder first."
 msgstr "Kansioita ei ole saatavilla. Luo ensin kansio."
 

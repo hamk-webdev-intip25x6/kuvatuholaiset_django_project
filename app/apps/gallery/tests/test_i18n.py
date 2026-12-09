@@ -149,6 +149,7 @@ class LocalizationTranslationsAndPluralizationTests(TestCase):
         self.assertContains(resp_gallery_fi, 'KANSIOT')
         self.assertContains(resp_gallery_fi, 'UUSI KANSIO')
         self.assertContains(resp_gallery_fi, 'LÄHETÄ TIEDOSTOT')
+        self.assertContains(resp_gallery_fi, 'Enintään 30 tiedostoa latausta kohden')
 
         resp_bad_folder_fi = self.client.post(
             reverse('gallery:folder_create'),
@@ -165,6 +166,7 @@ class LocalizationTranslationsAndPluralizationTests(TestCase):
         self.assertContains(resp_gallery_sv, 'MAPPAR')
         self.assertContains(resp_gallery_sv, 'NY MAPP')
         self.assertContains(resp_gallery_sv, 'LADDA UPP FILER')
+        self.assertContains(resp_gallery_sv, 'Högst 30 filer per uppladdning')
 
         resp_bad_upload_sv = self.client.post(
             reverse('gallery:photo_upload'),
@@ -215,6 +217,7 @@ class LocalizationTranslationsAndPluralizationTests(TestCase):
         body_fi = resp_fi.content.decode('utf-8')
         self.assertIn('UPLOADING...', body_fi)
         self.assertIn('L\\u00c4HETET\\u00c4\\u00c4N...', body_fi)
+        self.assertIn('Voit ladata kerralla enint\\u00e4\\u00e4n', body_fi)
         self.assertIn('1 kuva', body_fi)
         self.assertIn('%(count)s kuvaa', body_fi)
 
@@ -223,5 +226,6 @@ class LocalizationTranslationsAndPluralizationTests(TestCase):
         self.assertEqual(resp_sv.status_code, 200)
         body_sv = resp_sv.content.decode('utf-8')
         self.assertIn('LADDAR UPP...', body_sv)
+        self.assertIn('Du kan ladda upp h\\u00f6gst', body_sv)
         self.assertIn('1 foto', body_sv)
         self.assertIn('%(count)s foton', body_sv)

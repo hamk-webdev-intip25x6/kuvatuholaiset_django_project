@@ -170,7 +170,13 @@ Build and verify **Sane Gallery**, a responsive, secure Django web application f
 - [x] Compile ignored `.mo` catalogs during CI before Django's localization tests.
 - [x] Document the locale compiler in Azure Oryx's `POST_BUILD_COMMAND` so deployed template and JavaScript translations are available.
 
+## Phase 23: Enforce Per-Upload File and Size Limits
+- [x] Reject submissions exceeding 30 files, 50 MiB per file, or 300 MiB total before processing or saving any image.
+- [x] Mirror limits in the upload UI and localize the guidance and validation errors.
+- [x] Add regression coverage for exceeding and exactly meeting the limits; document that limits are per submission, not library-wide.
+
 ## Decision & Progress Log
+- **Per-Upload Limits:** Enforce 30 files, 50 MiB per image, and 300 MiB total in `PhotoUploadForm.clean_files()` before the upload view processes anything. Render the same byte limits into the upload input for client-side early feedback; these are per-request limits and do not constrain stored library size.
 - **Deployment Translation Catalogs:** Keep `.po` files as tracked locale sources and generate ignored `.mo` runtime catalogs with `app/compile_locales.py`. Run the compiler as part of CI and Azure Oryx post-build; Django can still translate core strings such as “Password” from its own catalogs even if app catalogs are absent.
 - **Full-Resolution Azure Images:** Load full-resolution originals by changing the lightbox image element's `src`, rather than calling JavaScript `fetch()` and converting a response Blob to an object URL. Cross-origin image display does not require CORS, while `fetch()` does; keep the preview if the original fails and cancel pending load handlers on photo changes/close.
 - **Azure Local Static Files:** Keep `STORAGES["staticfiles"]` on local `STATIC_ROOT` and serve collected assets through WhiteNoise in production. Azure Blob Storage remains configured only for user-uploaded media; run `collectstatic` as part of deployment so each App Service instance has the assets locally.

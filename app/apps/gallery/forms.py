@@ -4,6 +4,11 @@ from django.utils.translation import gettext_lazy as _
 from .models import Folder, Photo, Tag, validate_folder_name
 
 
+MAX_UPLOAD_FILE_COUNT = 30
+MAX_UPLOAD_FILE_SIZE_BYTES = 50 * 1024 * 1024
+MAX_UPLOAD_TOTAL_SIZE_BYTES = 300 * 1024 * 1024
+
+
 class MultipleFileInput(forms.ClearableFileInput):
     allow_multiple_selected = True
 
@@ -37,6 +42,32 @@ class PhotoUploadForm(forms.Form):
         super().__init__(*args, **kwargs)
         if user is not None:
             self.fields['folder'].queryset = Folder.objects.filter(owner=user)
+
+    def clean_files(self):
+        files = self.cleaned_data['files']
+        if len(files) > MAX_UPLOAD_FILE_COUNT:
+            raise forms.ValidationError(
+                _('You can upload at most %(max_files)s files at once.'),
+                params={'max_files': MAX_UPLOAD_FILE_COUNT},
+            )
+
+        for uploaded_file in files:
+            if uploaded_file.size > MAX_UPLOAD_FILE_SIZE_BYTES:
+                raise forms.ValidationError(
+                    _('%(filename)s exceeds the per-image upload limit of %(max_size)s MB.'),
+                    params={
+                        'filename': uploaded_file.name,
+                        'max_size': MAX_UPLOAD_FILE_SIZE_BYTES // (1024 * 1024),
+                    },
+                )
+
+        total_size = sum(uploaded_file.size for uploaded_file in files)
+        if total_size > MAX_UPLOAD_TOTAL_SIZE_BYTES:
+            raise forms.ValidationError(
+                _('The total size of files in one upload cannot exceed %(max_size)s MB.'),
+                params={'max_size': MAX_UPLOAD_TOTAL_SIZE_BYTES // (1024 * 1024)},
+            )
+        return files
 
 
 class FolderForm(forms.ModelForm):

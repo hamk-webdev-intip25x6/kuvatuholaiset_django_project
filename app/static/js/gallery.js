@@ -2798,6 +2798,45 @@ function initUploadForm() {
 
   if (!dropzone || !fileInput) return;
 
+  function showUploadError(message) {
+    if (uploadError) {
+      uploadError.textContent = message;
+      uploadError.hidden = false;
+    }
+    dropzone.classList.add('has-error');
+    fileInput.setAttribute('aria-invalid', 'true');
+    fileInput.setAttribute('aria-describedby', 'upload-error');
+  }
+
+  function getUploadLimitError(files) {
+    const selectedFiles = Array.from(files || []);
+    const maxFiles = Number(fileInput.dataset.maxFiles);
+    const maxFileSize = Number(fileInput.dataset.maxFileSize);
+    const maxTotalSize = Number(fileInput.dataset.maxTotalSize);
+
+    if (selectedFiles.length > maxFiles) {
+      return sgInterpolate(sgGettext('You can upload at most %(max_files)s files at once.'), {
+        max_files: maxFiles,
+      });
+    }
+
+    const oversizedFile = selectedFiles.find(file => file.size > maxFileSize);
+    if (oversizedFile) {
+      return sgInterpolate(sgGettext('%(filename)s exceeds the per-image upload limit of %(max_size)s MB.'), {
+        filename: oversizedFile.name,
+        max_size: Math.floor(maxFileSize / (1024 * 1024)),
+      });
+    }
+
+    const totalSize = selectedFiles.reduce((sum, file) => sum + file.size, 0);
+    if (totalSize > maxTotalSize) {
+      return sgInterpolate(sgGettext('The total size of files in one upload cannot exceed %(max_size)s MB.'), {
+        max_size: Math.floor(maxTotalSize / (1024 * 1024)),
+      });
+    }
+    return '';
+  }
+
   dropzone.addEventListener('click', (e) => {
     if (e.target !== fileInput) {
       fileInput.click();
@@ -2826,14 +2865,16 @@ function initUploadForm() {
       fileInput.files = dt.files;
       clearUploadError();
       renderFileList(dt.files);
+      const limitError = getUploadLimitError(dt.files);
+      if (limitError) showUploadError(limitError);
     }
   });
 
   fileInput.addEventListener('change', () => {
-    if (fileInput.files && fileInput.files.length > 0) {
-      clearUploadError();
-    }
+    clearUploadError();
     renderFileList(fileInput.files);
+    const limitError = getUploadLimitError(fileInput.files);
+    if (limitError) showUploadError(limitError);
   });
 
   function renderFileList(files) {
@@ -2877,13 +2918,15 @@ function initUploadForm() {
     uploadForm.addEventListener('submit', (e) => {
       if (!fileInput.files || fileInput.files.length === 0) {
         e.preventDefault();
-        if (uploadError) {
-          uploadError.textContent = sgGettext('Please select at least one image file to upload.');
-          uploadError.hidden = false;
-        }
-        dropzone.classList.add('has-error');
-        fileInput.setAttribute('aria-invalid', 'true');
-        fileInput.setAttribute('aria-describedby', 'upload-error');
+        showUploadError(sgGettext('Please select at least one image file to upload.'));
+        fileInput.focus();
+        return;
+      }
+
+      const limitError = getUploadLimitError(fileInput.files);
+      if (limitError) {
+        e.preventDefault();
+        showUploadError(limitError);
         fileInput.focus();
         return;
       }

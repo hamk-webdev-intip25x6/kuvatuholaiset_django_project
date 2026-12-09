@@ -134,7 +134,13 @@
           </div>
           <div class="dropzone-text">{% trans "Click to browse or drag and drop images here" %}</div>
           <div class="dropzone-subtext">{% trans "Supports JPEG, PNG, GIF, and camera RAW (.CR2, .NEF, .ARW, .DNG, .ORF, .RW2, .RAF)" %}</div>
-          <input type="file" name="files" id="upload-file-input" class="sr-only-file-input" multiple accept=".jpg,.jpeg,.png,.gif,.cr2,.nef,.arw,.dng,.orf,.rw2,.raf" aria-label="{% trans 'Image files to upload' %}">
+          <div class="dropzone-subtext" id="upload-limits">
+            {% blocktrans with max_files=upload_limits.max_files max_file_size=upload_limits.max_file_size_mb max_total_size=upload_limits.max_total_size_mb %}Maximum {{ max_files }} files per upload; each image up to {{ max_file_size }} MB; {{ max_total_size }} MB total per upload.{% endblocktrans %}
+          </div>
+          <input type="file" name="files" id="upload-file-input" class="sr-only-file-input" multiple accept=".jpg,.jpeg,.png,.gif,.cr2,.nef,.arw,.dng,.orf,.rw2,.raf" aria-label="{% trans 'Image files to upload' %}"
+                 data-max-files="{{ upload_limits.max_files }}"
+                 data-max-file-size="{{ upload_limits.max_file_size_bytes }}"
+                 data-max-total-size="{{ upload_limits.max_total_size_bytes }}">
         </div>
 
         <!-- Selected Files Preview List -->

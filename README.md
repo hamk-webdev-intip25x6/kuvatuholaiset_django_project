@@ -97,6 +97,7 @@ erDiagram
 
 2. **Image & Camera RAW Pipeline:**
    - Supports **JPEG, PNG, GIF**, and Camera RAW formats: **.CR2, .NEF, .ARW, .DNG, .ORF, .RW2, .RAF**.
+   - Per-upload limits: at most **30 files**, **50 MB per image**, and **300 MB total**; these limits apply to each upload submission, not the user's library.
    - Decodes RAW sensors using `rawpy` and `numpy`.
    - Normalizes orientation via `ImageOps.exif_transpose()`.
    - Extracts EXIF `DateTimeOriginal` / `DateTimeDigitized` into `metadata_date`.

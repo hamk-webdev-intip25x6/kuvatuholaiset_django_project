@@ -18,7 +18,14 @@ from django.contrib import messages
 
 from .models import Folder, Photo, Tag
 from accounts.models import UserProfile
-from .forms import PhotoUploadForm, FolderForm, PhotoUpdateForm
+from .forms import (
+    MAX_UPLOAD_FILE_COUNT,
+    MAX_UPLOAD_FILE_SIZE_BYTES,
+    MAX_UPLOAD_TOTAL_SIZE_BYTES,
+    PhotoUploadForm,
+    FolderForm,
+    PhotoUpdateForm,
+)
 from .services.folder_tree import attach_recursive_photo_counts, build_folder_tree
 from .services.image_processor import process_image_file, sanitize_original_filename
 from .services.search_service import (
@@ -288,6 +295,13 @@ def index_view(request):
         'tag_filter': tag_filter,
         'sort_by': sort_by,
         'direction': direction,
+        'upload_limits': {
+            'max_files': MAX_UPLOAD_FILE_COUNT,
+            'max_file_size_bytes': MAX_UPLOAD_FILE_SIZE_BYTES,
+            'max_file_size_mb': MAX_UPLOAD_FILE_SIZE_BYTES // (1024 * 1024),
+            'max_total_size_bytes': MAX_UPLOAD_TOTAL_SIZE_BYTES,
+            'max_total_size_mb': MAX_UPLOAD_TOTAL_SIZE_BYTES // (1024 * 1024),
+        },
         'upload_form': PhotoUploadForm(user=user),
         'folder_form': FolderForm(user=user),
     }

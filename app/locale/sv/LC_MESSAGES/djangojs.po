@@ -144,6 +144,15 @@ msgstr "Ange ett giltigt mappnamn."
 msgid "Please select at least one image file to upload."
 msgstr "Välj minst en bildfil att ladda upp."
 
+msgid "You can upload at most %(max_files)s files at once."
+msgstr "Du kan ladda upp högst %(max_files)s filer åt gången."
+
+msgid "%(filename)s exceeds the per-image upload limit of %(max_size)s MB."
+msgstr "%(filename)s överskrider gränsen på %(max_size)s MB per bild."
+
+msgid "The total size of files in one upload cannot exceed %(max_size)s MB."
+msgstr "Den totala storleken för en uppladdning får inte överstiga %(max_size)s MB."
+
 msgid "Proceed with recursive deletion?"
 msgstr "Fortsätt med rekursiv radering?"
 

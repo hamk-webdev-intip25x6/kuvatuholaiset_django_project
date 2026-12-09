@@ -528,6 +528,18 @@ msgstr "Nästa foto (högerpil)"
 msgid "No files provided for upload."
 msgstr "Inga filer valda för uppladdning."
 
+msgid "You can upload at most %(max_files)s files at once."
+msgstr "Du kan ladda upp högst %(max_files)s filer åt gången."
+
+msgid "%(filename)s exceeds the per-image upload limit of %(max_size)s MB."
+msgstr "%(filename)s överskrider gränsen på %(max_size)s MB per bild."
+
+msgid "The total size of files in one upload cannot exceed %(max_size)s MB."
+msgstr "Den totala storleken för en uppladdning får inte överstiga %(max_size)s MB."
+
+msgid "Maximum %(max_files)s files per upload; each image up to %(max_file_size)s MB; %(max_total_size)s MB total per upload."
+msgstr "Högst %(max_files)s filer per uppladdning; varje bild får vara högst %(max_file_size)s MB; högst %(max_total_size)s MB totalt per uppladdning."
+
 msgid "No folders available. Create a folder first."
 msgstr "Inga mappar tillgängliga. Skapa en mapp först."
 

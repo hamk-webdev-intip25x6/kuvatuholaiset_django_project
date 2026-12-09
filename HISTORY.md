@@ -1420,3 +1420,18 @@ This log provides a human-readable, chronological record of all changes, directi
 
 ### 3. Rationale & Architecture Decisions (Why It Was Done)
 - Keep editable `.po` sources in version control and generate binary `.mo` catalogs during builds, rather than committing generated binaries. This ensures application template and JavaScript translations exist in the deployed artifact while using the project's existing pure-Python compiler, without adding a gettext system dependency.
+
+---
+
+## [2026-12-09] - Enforce Per-Upload File and Size Limits
+
+### 1. User Directive & Intent Reflection
+- **What the user asked:** Limit each upload submission to at most 30 image files, 50 MB per image, and 300 MB total; do not impose a total library quota.
+
+### 2. Actions Taken (What Was Done)
+- Added shared upload-limit constants and server-side `PhotoUploadForm.clean_files()` validation, rejecting oversized submissions before image processing or storage writes.
+- Added client-side selection/drop/submit checks, displayed the per-upload limits in the upload dialog, and added Finnish/Swedish translations for UI and validation messages.
+- Added tests for over-limit and exact-boundary requests and updated README/Phase 23 documentation. `python app/compile_locales.py` completed, all 18 targeted upload/i18n tests passed, `node --check app/static/js/gallery.js` passed, and `git diff --check` passed.
+
+### 3. Rationale & Architecture Decisions (Why It Was Done)
+- Validate request batch count and declared uploaded file sizes before processing any image to prevent partial acceptance of an invalid batch. Keep these limits scoped to a single submission; stored photos do not contribute to any cumulative library-size cap.
