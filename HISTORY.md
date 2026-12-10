@@ -4,6 +4,24 @@ This log provides a human-readable, chronological record of all changes, directi
 
 ---
 
+## [2026-12-10] - Refresh README and Entity-Relationship Diagram
+
+### 1. User Directive & Intent Reflection
+- **What the user asked:**
+  - "Check if the README and Entity relationship diagram are up to date. If they aren't or are incorrect in other ways, fix the mistakes and missing things."
+
+### 2. Actions Taken (What Was Done)
+- Updated `README.md` to reflect the current account, folder, photo, tag, preference, and profile models, including Django permission relationships, camera metadata, optional photo folders, materialized folder paths, and storage-backed file fields.
+- Corrected stale UI and behavior descriptions, and documented current multi-term search, pagination, bulk actions, account settings, localization, upload/GIF constraints, theme persistence, storage backends, and deployment configuration.
+- Clarified that the predictable demo accounts created by `seed_demo` are for local development only.
+- No application code or migrations were changed; no database schema changes were needed.
+- Validation: attempted `python app/manage.py check` and `python app/manage.py makemigrations --check --dry-run`; Django is not installed in the environment, so these checks could not run. No dependencies were installed for this documentation-only change.
+
+### 3. Rationale & Architecture Decisions (Why It Was Done)
+- Used the current models, migrations, routes, settings, and service behavior as the source of truth so the ERD describes the implemented schema rather than only the original plan.
+- Documented external storage separately from database file keys, and distinguished authenticated database-backed preferences from anonymous browser-local preferences to avoid overstating or misrepresenting persistence and media behavior.
+- Kept this change documentation-only: the identified gaps were stale or missing descriptions, not defects in the application schema.
+
 ## [2026-11-19] - Project Structure Scalability & Secure Partitioned Storage
 
 ### 1. User Directive & Intent Reflection
